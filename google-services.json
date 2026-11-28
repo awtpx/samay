@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "520607284217",
+    "project_id": "samay-78a44",
+    "storage_bucket": "samay-78a44.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:520607284217:android:7856038f26337501c69b28",
+        "android_client_info": {
+          "package_name": "fastanchor.samay"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDfqQvOAIeNxl-px4kRaISLHPCyeDAFNeE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,0 +1,501 @@
+export type ThemeMode = 'light' | 'dark';
+
+/**
+ * Exact raw CSS variables imported from `root.css`.
+ */
+export const rootCssTokens = {
+  color1: '#121317',
+  color2: '#45474D',
+  color3: '#FFFFFF',
+  color4: '#3C4043',
+  color5: '#202124',
+  color6: '#000000',
+  color7: '#2122260F',
+  color8: '#5F6368',
+  color9: '#0000000F',
+  color10: '#0C2F7B',
+  color11: '#6A6A71',
+  color12: '#B7BFD917',
+  color13: '#FFFFFF2E',
+  color14: '#1213178F',
+  color15: '#0000000B',
+  color16: '#F8F9FC',
+  color17: '#101010',
+  color18: '#FFFFFFDB',
+  color19: '#E6EAF0',
+  color20: '#E6EAF00F',
+  color21: '#00000014',
+  color22: '#188038',
+  color23: '#202024D9',
+  color24: '#CDD4DC',
+  color25: '#E1E6EC',
+  color26: '#FFFFFFB8',
+  color27: '#0000001F',
+  color28: '#0000001A',
+  color29: '#0C2F7B38',
+  color30: '#12131738',
+  color31: '#767676',
+  color32: '#21222633',
+  color33: '#FFFFFFD9',
+  color34: '#FFFFFF1F',
+  color35: '#B7BFD91A',
+  color36: '#0000004D',
+  color37: '#202124F5',
+  color38: '#121214',
+  color39: '#212226',
+  color40: '#B7BFD933',
+  color41: '#0C2F7B',
+  color42: '#FFFFFFFA',
+  color43: '#0C2F7B1A',
+  color44: '#0C2F7B24',
+  color45: '#F8F9FA',
+  color46: '#12131714',
+  color47: '#1213171F',
+  color48: '#00000012',
+  color49: '#EFF2F7',
+} as const;
+
+export interface SemanticStatusToken {
+  text: string;
+  bg: string;
+  border: string;
+}
+
+export interface AppThemeTokens {
+  mode: ThemeMode;
+  canvas: string;
+  surface: string;
+  surfaceElevated: string;
+  surfaceBorder: string;
+  chipFill: string;
+  chipBorder: string;
+  inputFill: string;
+  inkPrimary: string;
+  inkBody: string;
+  inkSecondary: string;
+  inkMuted: string;
+  accent: string;
+  accentInk: string;
+  accentText: string;
+  accentSoft: string;
+  accentBorder: string;
+  heroBg: string;
+  heroText: string;
+  heroSubtext: string;
+  heroBorder: string;
+  heroChipBg: string;
+  tabBarBg: string;
+  tabBarBorder: string;
+  overlayBackdrop: string;
+  divider: string;
+  status: {
+    completed: SemanticStatusToken;
+    dueSoon: SemanticStatusToken;
+    urgent: SemanticStatusToken;
+  };
+}
+
+export const lightTheme: AppThemeTokens = {
+  mode: 'light',
+  canvas: rootCssTokens.color16, // #F8F9FC
+  surface: rootCssTokens.color3, // #FFFFFF
+  surfaceElevated: rootCssTokens.color3, // #FFFFFF
+  surfaceBorder: rootCssTokens.color19, // #E6EAF0
+  chipFill: rootCssTokens.color49, // #EFF2F7
+  chipBorder: rootCssTokens.color46, // #12131714
+  inputFill: rootCssTokens.color49, // #EFF2F7
+  inkPrimary: rootCssTokens.color1, // #121317
+  inkBody: rootCssTokens.color4, // #3C4043
+  inkSecondary: rootCssTokens.color2, // #45474D
+  inkMuted: rootCssTokens.color8, // #5F6368
+  accent: rootCssTokens.color10, // #0C2F7B
+  accentInk: rootCssTokens.color3, // #FFFFFF
+  accentText: rootCssTokens.color10, // #0C2F7B
+  accentSoft: rootCssTokens.color43, // #0C2F7B1A
+  accentBorder: rootCssTokens.color29, // #0C2F7B38
+  heroBg: rootCssTokens.color10, // #0C2F7B
+  heroText: rootCssTokens.color3, // #FFFFFF
+  heroSubtext: rootCssTokens.color26, // #FFFFFFB8
+  heroBorder: '#1E469E',
+  heroChipBg: rootCssTokens.color34, // #FFFFFF1F
+  tabBarBg: rootCssTokens.color42, // #FFFFFFFA
+  tabBarBorder: rootCssTokens.color19, // #E6EAF0
+  overlayBackdrop: rootCssTokens.color36, // #0000004D
+  divider: rootCssTokens.color7, // #2122260F
+  status: {
+    completed: {
+      text: rootCssTokens.color22, // #188038
+      bg: '#1880381A',
+      border: '#18803833',
+    },
+    dueSoon: {
+      text: '#B45309',
+      bg: '#B453091A',
+      border: '#B4530933',
+    },
+    urgent: {
+      text: '#DC2626',
+      bg: '#DC26261A',
+      border: '#DC262633',
+    },
+  },
+};
+
+export const darkTheme: AppThemeTokens = {
+  mode: 'dark',
+  canvas: '#0B1120', // Midnight Blue
+  surface: '#121A2D',
+  surfaceElevated: '#1A243C',
+  surfaceBorder: '#243150',
+  chipFill: '#172139',
+  chipBorder: '#2A395B',
+  inputFill: '#0E1528',
+  inkPrimary: '#F8FAFC',
+  inkBody: '#CBD5E1',
+  inkSecondary: '#94A3B8',
+  inkMuted: '#64748B',
+  accent: '#0C2F7B', // Navy Blue
+  accentInk: '#FFFFFF',
+  accentText: '#70A0FF',
+  accentSoft: '#70A0FF24',
+  accentBorder: '#70A0FF52',
+  heroBg: '#0C2F7B',
+  heroText: '#FFFFFF',
+  heroSubtext: '#FFFFFFCC',
+  heroBorder: '#2D58B8',
+  heroChipBg: '#FFFFFF1F',
+  tabBarBg: '#0E1526FA',
+  tabBarBorder: '#243150',
+  overlayBackdrop: '#050914D4',
+  divider: '#94A3B81F',
+  status: {
+    completed: {
+      text: '#34D399',
+      bg: '#34D39920',
+      border: '#34D3994D',
+    },
+    dueSoon: {
+      text: '#FACC15',
+      bg: '#FACC1520',
+      border: '#FACC154D',
+    },
+    urgent: {
+      text: '#FB7185',
+      bg: '#FB718520',
+      border: '#FB71854D',
+    },
+  },
+};
+
+export const themes: Record<ThemeMode, AppThemeTokens> = {
+  light: lightTheme,
+  dark: darkTheme,
+};
+
+export const fonts = {
+  displayMedium: 'Montserrat_500Medium',
+  displaySemiBold: 'Montserrat_500Medium',
+  displayBold: 'Montserrat_600SemiBold',
+  bodyRegular: 'Montserrat_400Regular',
+  bodyMedium: 'Montserrat_500Medium',
+  bodyBold: 'Montserrat_600SemiBold',
+} as const;
+
+export interface CustomThemePalette {
+  primary?: string;
+  background?: string;
+}
+
+export type CustomThemesMap = Partial<Record<ThemeMode, CustomThemePalette>>;
+
+export function normalizeHexColor(raw: string): string | null {
+  const cleaned = raw.trim().replace(/^#+/, '');
+  if (/^[0-9a-fA-F]{6}$/.test(cleaned)) {
+    return `#${cleaned.toUpperCase()}`;
+  }
+  if (/^[0-9a-fA-F]{3}$/.test(cleaned)) {
+    const [r, g, b] = cleaned.split('');
+    return `#${r}${r}${g}${g}${b}${b}`.toUpperCase();
+  }
+  return null;
+}
+
+export function hexToRgb(hex: string): { r: number; g: number; b: number } {
+  const normalized = normalizeHexColor(hex) ?? '#000000';
+  const num = parseInt(normalized.slice(1), 16);
+  return {
+    r: (num >> 16) & 255,
+    g: (num >> 8) & 255,
+    b: num & 255,
+  };
+}
+
+export function rgbToHex(r: number, g: number, b: number): string {
+  const clamp = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
+  return (
+    '#' +
+    [clamp(r), clamp(g), clamp(b)]
+      .map((n) => n.toString(16).padStart(2, '0').toUpperCase())
+      .join('')
+  );
+}
+
+export function hexToHsv(hex: string): { h: number; s: number; v: number } {
+  const { r, g, b } = hexToRgb(hex);
+  const rn = r / 255;
+  const gn = g / 255;
+  const bn = b / 255;
+  const max = Math.max(rn, gn, bn);
+  const min = Math.min(rn, gn, bn);
+  const d = max - min;
+
+  let h = 0;
+  if (d !== 0) {
+    if (max === rn) h = ((gn - bn) / d) % 6;
+    else if (max === gn) h = (bn - rn) / d + 2;
+    else h = (rn - gn) / d + 4;
+    h *= 60;
+    if (h < 0) h += 360;
+  }
+
+  const s = max === 0 ? 0 : d / max;
+  return { h, s, v: max };
+}
+
+export function hsvToHex(h: number, s: number, v: number): string {
+  const hue = ((h % 360) + 360) % 360;
+  const sat = Math.max(0, Math.min(1, s));
+  const val = Math.max(0, Math.min(1, v));
+  const c = val * sat;
+  const x = c * (1 - Math.abs(((hue / 60) % 2) - 1));
+  const m = val - c;
+
+  let r1 = 0;
+  let g1 = 0;
+  let b1 = 0;
+  if (hue < 60) {
+    r1 = c;
+    g1 = x;
+  } else if (hue < 120) {
+    r1 = x;
+    g1 = c;
+  } else if (hue < 180) {
+    g1 = c;
+    b1 = x;
+  } else if (hue < 240) {
+    g1 = x;
+    b1 = c;
+  } else if (hue < 300) {
+    r1 = x;
+    b1 = c;
+  } else {
+    r1 = c;
+    b1 = x;
+  }
+
+  return rgbToHex((r1 + m) * 255, (g1 + m) * 255, (b1 + m) * 255);
+}
+
+function mixHex(hexA: string, hexB: string, t: number): string {
+  const ratio = Math.max(0, Math.min(1, t));
+  const a = hexToRgb(hexA);
+  const b = hexToRgb(hexB);
+  return rgbToHex(
+    a.r + (b.r - a.r) * ratio,
+    a.g + (b.g - a.g) * ratio,
+    a.b + (b.b - a.b) * ratio
+  );
+}
+
+function relativeLuminance(hex: string): number {
+  const { r, g, b } = hexToRgb(hex);
+  const toLinear = (channel: number) => {
+    const c = channel / 255;
+    return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+}
+
+export function contrastRatio(hexA: string, hexB: string): number {
+  const lumA = relativeLuminance(hexA);
+  const lumB = relativeLuminance(hexB);
+  const lighter = Math.max(lumA, lumB);
+  const darker = Math.min(lumA, lumB);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+/**
+ * Returns whichever ink (`darkInk` or `lightInk`) achieves higher WCAG contrast
+ * against any arbitrary background hex color (6-digit or 8-digit with alpha).
+ */
+export function getContrastingTextColor(
+  backgroundHex: string,
+  darkInk = '#090D0A',
+  lightInk = '#FFFFFF'
+): string {
+  const stripped = backgroundHex.trim().replace(/^#+/, '').slice(0, 6);
+  const clean = normalizeHexColor(stripped) ?? '#000000';
+  return contrastRatio(clean, darkInk) >= contrastRatio(clean, lightInk)
+    ? darkInk
+    : lightInk;
+}
+
+function withHexAlpha(hex: string, alphaHex: string): string {
+  const clean = normalizeHexColor(hex) ?? '#000000';
+  return `${clean}${alphaHex}`;
+}
+
+function ensureReadableAccentText(
+  accentHex: string,
+  surfaceHex: string,
+  hasLightBg: boolean
+): string {
+  if (contrastRatio(accentHex, surfaceHex) >= 4.5) {
+    return accentHex;
+  }
+  if (!hasLightBg) {
+    const { h, s } = hexToHsv(accentHex);
+    const vivid = s > 0.15 ? hsvToHex(h, Math.min(s, 0.56), 1) : '#E2E8F0';
+    if (contrastRatio(vivid, surfaceHex) >= 4.5) {
+      return vivid;
+    }
+  }
+  const target = hasLightBg ? '#0F172A' : '#FFFFFF';
+  for (let step = 1; step <= 10; step += 1) {
+    const candidate = mixHex(accentHex, target, step * 0.09);
+    if (contrastRatio(candidate, surfaceHex) >= 4.8) {
+      return candidate;
+    }
+  }
+  return target;
+}
+
+export function buildThemeTokens(
+  mode: ThemeMode,
+  custom?: CustomThemePalette
+): AppThemeTokens {
+  const base = themes[mode];
+  const customPrimary = custom?.primary
+    ? normalizeHexColor(custom.primary)
+    : null;
+  const customBackground = custom?.background
+    ? normalizeHexColor(custom.background)
+    : null;
+
+  if (!customPrimary && !customBackground) {
+    return base;
+  }
+
+  const canvas = customBackground ?? base.canvas;
+  const hasLightBg =
+    getContrastingTextColor(canvas, '#121317', '#FFFFFF') === '#121317';
+
+  const surface = customBackground
+    ? hasLightBg
+      ? mixHex(canvas, '#FFFFFF', 0.78)
+      : mixHex(canvas, '#FFFFFF', 0.065)
+    : base.surface;
+
+  const surfaceElevated = customBackground
+    ? hasLightBg
+      ? mixHex(canvas, '#FFFFFF', 0.92)
+      : mixHex(canvas, '#FFFFFF', 0.11)
+    : base.surfaceElevated;
+
+  const surfaceBorder = customBackground
+    ? hasLightBg
+      ? mixHex(canvas, '#0F172A', 0.13)
+      : mixHex(canvas, '#FFFFFF', 0.14)
+    : base.surfaceBorder;
+
+  const chipFill = customBackground
+    ? hasLightBg
+      ? mixHex(canvas, '#0F172A', 0.06)
+      : mixHex(canvas, '#FFFFFF', 0.09)
+    : base.chipFill;
+
+  const chipBorder = customBackground
+    ? hasLightBg
+      ? mixHex(canvas, '#0F172A', 0.11)
+      : mixHex(canvas, '#FFFFFF', 0.16)
+    : base.chipBorder;
+
+  const inputFill = customBackground
+    ? hasLightBg
+      ? mixHex(canvas, '#0F172A', 0.045)
+      : mixHex(canvas, '#FFFFFF', 0.04)
+    : base.inputFill;
+
+  const accent = customPrimary ?? base.accent;
+  const accentInk = getContrastingTextColor(accent, '#090D0A', '#FFFFFF');
+  const accentText = ensureReadableAccentText(accent, surface, hasLightBg);
+  const softSeed =
+    contrastRatio(accent, canvas) < 2.2 ? accentText : accent;
+  const accentSoft = withHexAlpha(softSeed, hasLightBg ? '1A' : '24');
+  const accentBorder = withHexAlpha(softSeed, hasLightBg ? '3D' : '55');
+
+  const inkPrimary = customBackground
+    ? hasLightBg
+      ? '#121317'
+      : '#FFFFFF'
+    : base.inkPrimary;
+  const inkBody = customBackground
+    ? hasLightBg
+      ? '#3C4043'
+      : '#D4D4D8'
+    : base.inkBody;
+  const inkSecondary = customBackground
+    ? hasLightBg
+      ? '#45474D'
+      : '#A1A1AA'
+    : base.inkSecondary;
+  const inkMuted = customBackground
+    ? hasLightBg
+      ? '#5F6368'
+      : '#71717A'
+    : base.inkMuted;
+
+  // Hero banner highlights the primary accent cleanly with contrast-safe typography
+  const heroBg = accent;
+  const heroText = getContrastingTextColor(heroBg, '#090D0A', '#FFFFFF');
+  const heroIsBright = heroText === '#090D0A';
+  const heroSubtext = heroIsBright
+    ? mixHex(heroText, heroBg, 0.22)
+    : '#FFFFFFCC';
+  const heroBorder = heroIsBright
+    ? mixHex(heroBg, '#000000', 0.14)
+    : mixHex(heroBg, '#FFFFFF', 0.18);
+  const heroChipBg = withHexAlpha(heroText, '1F');
+
+  return {
+    ...base,
+    canvas,
+    surface,
+    surfaceElevated,
+    surfaceBorder,
+    chipFill,
+    chipBorder,
+    inputFill,
+    inkPrimary,
+    inkBody,
+    inkSecondary,
+    inkMuted,
+    accent,
+    accentInk,
+    accentText,
+    accentSoft,
+    accentBorder,
+    heroBg,
+    heroText,
+    heroSubtext,
+    heroBorder,
+    heroChipBg,
+    tabBarBg: customBackground ? withHexAlpha(surface, 'FA') : base.tabBarBg,
+    tabBarBorder: surfaceBorder,
+    divider: customBackground
+      ? hasLightBg
+        ? '#12131712'
+        : '#FFFFFF14'
+      : base.divider,
+  };
+}

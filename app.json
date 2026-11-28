@@ -1,0 +1,94 @@
+{
+  "expo": {
+    "name": "Samay",
+    "slug": "samay",
+    "version": "0.9.0",
+    "runtimeVersion": "0.9.0",
+    "orientation": "portrait",
+    "updates": {
+      "enabled": false,
+      "checkAutomatically": "NEVER",
+      "fallbackToCacheTimeout": 0,
+      "url": "https://ynqykzhfetywtfekjgri.supabase.co/functions/v1/ota-manifest",
+      "requestHeaders": {
+        "apikey": "sb_publishable_qjn7Xm1fa-Wo6SamiwUMow_KiT0cJsQ"
+      }
+    },
+    "icon": "./assets/images/icon.png",
+    "scheme": "samay",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "fastanchor.samay",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "fastanchor.samay",
+      "googleServicesFile": "./google-services.json",
+      "versionCode": 90,
+      "allowBackup": false,
+      "permissions": [
+        "ACCESS_NETWORK_STATE",
+        "POST_NOTIFICATIONS",
+        "RECEIVE_BOOT_COMPLETED",
+        "VIBRATE",
+        "SCHEDULE_EXACT_ALARM",
+        "USE_EXACT_ALARM"
+      ],
+      "adaptiveIcon": {
+        "backgroundColor": "#F8F9FC",
+        "foregroundImage": "./assets/images/android-icon-foreground.png",
+        "backgroundImage": "./assets/images/android-icon-background.png",
+        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+      }
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "favicon": "./assets/images/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#F8F9FC",
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 112
+        }
+      ],
+      [
+        "expo-font",
+        {
+          "fonts": [
+            "./node_modules/@expo-google-fonts/montserrat/400Regular/Montserrat_400Regular.ttf",
+            "./node_modules/@expo-google-fonts/montserrat/500Medium/Montserrat_500Medium.ttf",
+            "./node_modules/@expo-google-fonts/montserrat/600SemiBold/Montserrat_600SemiBold.ttf",
+            "./node_modules/@expo-google-fonts/montserrat/700Bold/Montserrat_700Bold.ttf"
+          ]
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#0C2F7B",
+          "defaultChannel": "deadline-alerts-chime",
+          "sounds": [
+            "./assets/sounds/vuhoo_chime.wav",
+            "./assets/sounds/vuhoo_bell.wav",
+            "./assets/sounds/vuhoo_pulse.wav",
+            "./assets/sounds/vuhoo_soft.wav"
+          ]
+        }
+      ],
+      "expo-background-task",
+      "expo-updates",
+      "./plugins/withAndroidNotificationReliability"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

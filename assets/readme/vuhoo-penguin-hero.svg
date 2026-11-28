@@ -1,0 +1,242 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 360" width="960" height="360" role="img" aria-label="Vuhoo animated penguin mascot with orbiting atom rings and live academic workspace cards">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B1120"/>
+      <stop offset="55%" stop-color="#0F1B38"/>
+      <stop offset="100%" stop-color="#0C2F7B"/>
+    </linearGradient>
+    <linearGradient id="heroCardGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0C2F7B"/>
+      <stop offset="100%" stop-color="#1A47A8"/>
+    </linearGradient>
+    <radialGradient id="glowBlue" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#70A0FF" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#70A0FF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="bellyGrad" cx="50%" cy="35%" r="65%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#E6EAF0"/>
+    </radialGradient>
+    <linearGradient id="beakGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FACC15"/>
+      <stop offset="100%" stop-color="#F59E0B"/>
+    </linearGradient>
+    <clipPath id="frameClip">
+      <rect x="0" y="0" width="960" height="360" rx="26" ry="26"/>
+    </clipPath>
+    <style>
+      @keyframes penguinFloat {
+        0%, 100% { transform: translateY(0px); }
+        50% { transform: translateY(-9px); }
+      }
+      @keyframes waveFlipper {
+        0%, 100% { transform: rotate(-10deg); }
+        50% { transform: rotate(22deg); }
+      }
+      @keyframes tabletBob {
+        0%, 100% { transform: rotate(4deg) translateY(0px); }
+        50% { transform: rotate(-2deg) translateY(-3px); }
+      }
+      @keyframes blinkEyes {
+        0%, 44%, 48%, 92%, 96%, 100% { transform: scaleY(1); }
+        46%, 94% { transform: scaleY(0.1); }
+      }
+      @keyframes scarfSway {
+        0%, 100% { transform: rotate(0deg); }
+        50% { transform: rotate(7deg); }
+      }
+      @keyframes cardFloatA {
+        0%, 100% { transform: translateY(0px); }
+        50% { transform: translateY(-6px); }
+      }
+      @keyframes cardFloatB {
+        0%, 100% { transform: translateY(0px); }
+        50% { transform: translateY(6px); }
+      }
+      @keyframes spinSlow {
+        from { transform: rotate(0deg); }
+        to { transform: rotate(360deg); }
+      }
+      @keyframes spinRev {
+        from { transform: rotate(360deg); }
+        to { transform: rotate(0deg); }
+      }
+      @keyframes pulseDot {
+        0%, 100% { opacity: 1; transform: scale(1); }
+        50% { opacity: 0.45; transform: scale(1.35); }
+      }
+      .penguin-body { animation: penguinFloat 3.6s ease-in-out infinite; }
+      .penguin-wave {
+        transform-box: fill-box;
+        transform-origin: 85% 20%;
+        animation: waveFlipper 1.8s ease-in-out infinite;
+      }
+      .penguin-tablet {
+        transform-box: fill-box;
+        transform-origin: 15% 40%;
+        animation: tabletBob 3.6s ease-in-out infinite;
+      }
+      .penguin-eyes {
+        transform-box: fill-box;
+        transform-origin: 50% 50%;
+        animation: blinkEyes 5s ease-in-out infinite;
+      }
+      .scarf-tail {
+        transform-box: fill-box;
+        transform-origin: 20% 10%;
+        animation: scarfSway 3s ease-in-out infinite;
+      }
+      .card-a { animation: cardFloatA 4.4s ease-in-out infinite; }
+      .card-b { animation: cardFloatB 4.8s ease-in-out infinite; }
+      .orbit-1 { transform-origin: 220px 185px; animation: spinSlow 24s linear infinite; }
+      .orbit-2 { transform-origin: 220px 185px; animation: spinRev 30s linear infinite; }
+      .live-dot {
+        transform-box: fill-box;
+        transform-origin: 50% 50%;
+        animation: pulseDot 2s ease-in-out infinite;
+      }
+    </style>
+  </defs>
+
+  <g clip-path="url(#frameClip)">
+    <!-- Canvas Background -->
+    <rect x="0" y="0" width="960" height="360" fill="url(#bgGrad)"/>
+
+    <!-- Ambient Glows -->
+    <circle cx="220" cy="185" r="190" fill="url(#glowBlue)"/>
+    <circle cx="840" cy="60" r="180" fill="url(#glowBlue)" opacity="0.55"/>
+
+    <!-- Subtle Grid Lines -->
+    <g stroke="#70A0FF" stroke-opacity="0.06" stroke-width="1">
+      <line x1="0" y1="90" x2="960" y2="90"/>
+      <line x1="0" y1="180" x2="960" y2="180"/>
+      <line x1="0" y1="270" x2="960" y2="270"/>
+      <line x1="420" y1="0" x2="420" y2="360"/>
+      <line x1="690" y1="0" x2="690" y2="360"/>
+    </g>
+
+    <!-- Orbiting Atom Rings (matching AtomBackground.tsx) -->
+    <g opacity="0.72">
+      <g transform="rotate(-24 220 185)">
+        <g class="orbit-1">
+          <ellipse cx="220" cy="185" rx="158" ry="62" fill="none" stroke="#70A0FF" stroke-opacity="0.28" stroke-width="1.5"/>
+          <circle cx="378" cy="185" r="5" fill="#70A0FF"/>
+          <circle cx="62" cy="185" r="3.5" fill="#34D399" opacity="0.85"/>
+        </g>
+      </g>
+      <g transform="rotate(30 220 185)">
+        <g class="orbit-2">
+          <ellipse cx="220" cy="185" rx="154" ry="58" fill="none" stroke="#70A0FF" stroke-opacity="0.22" stroke-width="1.4" stroke-dasharray="6 6"/>
+          <circle cx="374" cy="185" r="4.5" fill="#FACC15"/>
+          <circle cx="66" cy="185" r="4" fill="#70A0FF" opacity="0.8"/>
+        </g>
+      </g>
+    </g>
+
+    <!-- Penguin Ground Shadow -->
+    <ellipse cx="220" cy="306" rx="68" ry="11" fill="#050914" opacity="0.65"/>
+
+    <!-- Animated Scholar Penguin Character -->
+    <g class="penguin-body">
+      <!-- Feet -->
+      <ellipse cx="192" cy="292" rx="22" ry="9" fill="url(#beakGrad)"/>
+      <ellipse cx="248" cy="292" rx="22" ry="9" fill="url(#beakGrad)"/>
+
+      <!-- Left Waving Flipper -->
+      <g class="penguin-wave">
+        <path d="M150 185 C112 162, 98 192, 128 214 C140 222, 152 214, 158 202 Z" fill="#18233C" stroke="#2D58B8" stroke-width="1.5"/>
+      </g>
+
+      <!-- Outer Coat (Midnight Navy) -->
+      <path d="M148 214 C146 135, 174 102, 220 102 C266 102, 294 135, 292 214 C290 264, 264 290, 220 290 C176 290, 150 264, 148 214 Z" fill="#17233F" stroke="#2D58B8" stroke-width="2"/>
+
+      <!-- Snow Belly -->
+      <path d="M174 218 C174 170, 192 150, 220 150 C248 150, 266 170, 266 218 C266 258, 248 278, 220 278 C192 278, 174 258, 174 218 Z" fill="url(#bellyGrad)"/>
+
+      <!-- Face Patch -->
+      <path d="M177 132 C177 113, 193 105, 208 112 C215 115, 220 120, 220 120 C220 120, 225 115, 232 112 C247 105, 263 113, 263 132 C263 153, 245 162, 220 162 C195 162, 177 153, 177 132 Z" fill="#FFFFFF"/>
+
+      <!-- Rosy Cheeks -->
+      <ellipse cx="187" cy="144" rx="7" ry="4" fill="#FB7185" opacity="0.45"/>
+      <ellipse cx="253" cy="144" rx="7" ry="4" fill="#FB7185" opacity="0.45"/>
+
+      <!-- Blinking Eyes -->
+      <g class="penguin-eyes">
+        <circle cx="199" cy="133" r="6.5" fill="#0B1120"/>
+        <circle cx="201" cy="130.5" r="2.2" fill="#FFFFFF"/>
+        <circle cx="241" cy="133" r="6.5" fill="#0B1120"/>
+        <circle cx="243" cy="130.5" r="2.2" fill="#FFFFFF"/>
+      </g>
+
+      <!-- Beak -->
+      <path d="M210 140 Q220 135 230 140 L220 153 Z" fill="url(#beakGrad)" stroke="#D97706" stroke-width="0.8"/>
+
+      <!-- Cozy Vuhoo Cobalt Scarf -->
+      <g class="scarf-tail">
+        <path d="M236 164 L257 196 C260 202, 248 208, 243 200 L226 170 Z" fill="#3B82F6"/>
+        <rect x="242" y="187" width="12" height="3" rx="1.5" fill="#FACC15" transform="rotate(-28 248 188)"/>
+      </g>
+      <path d="M174 158 Q220 174 266 158 Q269 167 264 171 Q220 186 176 171 Q171 167 174 158 Z" fill="#2563EB" stroke="#70A0FF" stroke-width="1"/>
+
+      <!-- Right Flipper + Glowing Vuhoo Tablet -->
+      <g class="penguin-tablet">
+        <path d="M286 184 C310 194, 314 222, 290 232 C276 237, 268 226, 272 210 Z" fill="#18233C" stroke="#2D58B8" stroke-width="1.5"/>
+        <rect x="255" y="198" width="44" height="56" rx="8" fill="#0B1120" stroke="#70A0FF" stroke-width="1.8"/>
+        <rect x="261" y="205" width="32" height="6" rx="3" fill="#34D399"/>
+        <rect x="261" y="216" width="24" height="4" rx="2" fill="#70A0FF" opacity="0.7"/>
+        <rect x="261" y="224" width="28" height="4" rx="2" fill="#70A0FF" opacity="0.45"/>
+        <rect x="261" y="236" width="20" height="8" rx="4" fill="#0C2F7B" stroke="#70A0FF" stroke-width="0.8"/>
+      </g>
+
+      <!-- Graduation Cap -->
+      <g>
+        <rect x="196" y="92" width="48" height="14" rx="5" fill="#0C2F7B" stroke="#70A0FF" stroke-width="1.2"/>
+        <polygon points="220,72 266,89 220,104 174,89" fill="#1E469E" stroke="#93C5FD" stroke-width="1.5"/>
+        <circle cx="220" cy="89" r="3" fill="#FACC15"/>
+        <path d="M220 89 L254 98 L254 116" fill="none" stroke="#FACC15" stroke-width="2" stroke-linecap="round"/>
+        <circle cx="254" cy="118" r="4" fill="#FACC15"/>
+      </g>
+    </g>
+
+    <!-- Brand Copy & Value Prop -->
+    <g transform="translate(415, 58)">
+      <!-- Status Pill -->
+      <rect x="0" y="0" width="218" height="28" rx="14" fill="#70A0FF" fill-opacity="0.14" stroke="#70A0FF" stroke-opacity="0.42" stroke-width="1"/>
+      <circle class="live-dot" cx="16" cy="14" r="4.5" fill="#34D399"/>
+      <text x="30" y="18.5" font-family="Montserrat, Inter, Segoe UI, sans-serif" font-size="11.5" font-weight="700" fill="#93C5FD" letter-spacing="0.4">OPEN SOURCE • v2.5.0</text>
+
+      <!-- App Title -->
+      <text x="0" y="72" font-family="Montserrat, Inter, Segoe UI, sans-serif" font-size="44" font-weight="800" fill="#F8FAFC" letter-spacing="-1">Vuhoo</text>
+      <text x="150" y="72" font-family="Montserrat, Inter, Segoe UI, sans-serif" font-size="18" font-weight="600" fill="#70A0FF">Academic Workspace</text>
+
+      <!-- Subtitle -->
+      <text x="0" y="102" font-family="Montserrat, Inter, Segoe UI, sans-serif" font-size="14.5" font-weight="500" fill="#CBD5E1">Deadlines, 85%/75% Attendance Simulator, Offline Study</text>
+      <text x="0" y="122" font-family="Montserrat, Inter, Segoe UI, sans-serif" font-size="14.5" font-weight="500" fill="#CBD5E1">Assets &amp; Room Chat — built with Expo, React Native &amp; Supabase.</text>
+
+      <!-- Floating App UI Cards matching Light/Dark Vuhoo surfaces -->
+      <!-- Card 1: Next Up Hero Card -->
+      <g class="card-a" transform="translate(0, 148)">
+        <rect x="0" y="0" width="248" height="106" rx="18" fill="url(#heroCardGrad)" stroke="#2D58B8" stroke-width="1.3"/>
+        <rect x="14" y="14" width="66" height="20" rx="10" fill="#FFFFFF" fill-opacity="0.16"/>
+        <text x="24" y="27.5" font-family="Montserrat, Inter, Segoe UI, sans-serif" font-size="10" font-weight="700" fill="#FFFFFF">NEXT UP</text>
+        <text x="184" y="27.5" font-family="Montserrat, Inter, Segoe UI, sans-serif" font-size="10.5" font-weight="700" fill="#FACC15">2h 15m</text>
+        <text x="14" y="56" font-family="Montserrat, Inter, Segoe UI, sans-serif" font-size="14" font-weight="700" fill="#FFFFFF">Cloud VPC &amp; IAM Lab</text>
+        <text x="14" y="76" font-family="Montserrat, Inter, Segoe UI, sans-serif" font-size="11.5" font-weight="500" fill="#FFFFFF" fill-opacity="0.78">CS304 • Focus Sprint Ready</text>
+        <rect x="14" y="88" width="220" height="5" rx="2.5" fill="#FFFFFF" fill-opacity="0.18"/>
+        <rect x="14" y="88" width="164" height="5" rx="2.5" fill="#34D399"/>
+      </g>
+
+      <!-- Card 2: Attendance & Offline Status Card -->
+      <g class="card-b" transform="translate(264, 148)">
+        <rect x="0" y="0" width="242" height="106" rx="18" fill="#121A2D" stroke="#243150" stroke-width="1.3"/>
+        <text x="16" y="28" font-family="Montserrat, Inter, Segoe UI, sans-serif" font-size="10.5" font-weight="700" fill="#70A0FF" letter-spacing="0.4">ELIGIBILITY &amp; CACHE</text>
+        <text x="16" y="58" font-family="Montserrat, Inter, Segoe UI, sans-serif" font-size="22" font-weight="800" fill="#34D399">88.4%</text>
+        <text x="95" y="56" font-family="Montserrat, Inter, Segoe UI, sans-serif" font-size="11.5" font-weight="600" fill="#CBD5E1">Skip buffer: 4</text>
+        <rect x="16" y="72" width="96" height="22" rx="11" fill="#34D399" fill-opacity="0.16" stroke="#34D399" stroke-opacity="0.38"/>
+        <text x="27" y="86.5" font-family="Montserrat, Inter, Segoe UI, sans-serif" font-size="10" font-weight="700" fill="#34D399">OFFLINE READY</text>
+        <rect x="120" y="72" width="106" height="22" rx="11" fill="#70A0FF" fill-opacity="0.16" stroke="#70A0FF" stroke-opacity="0.38"/>
+        <text x="131" y="86.5" font-family="Montserrat, Inter, Segoe UI, sans-serif" font-size="10" font-weight="700" fill="#93C5FD">KEYSTORE AES</text>
+      </g>
+    </g>
+  </g>
+</svg>

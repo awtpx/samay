@@ -1,0 +1,14 @@
+.git
+.gitignore
+node_modules
+.expo
+dist
+web-build
+.env
+.env*.local
+server/uploads
+ChromeSetup.exe
+*.tsbuildinfo
+npm-debug.*
+yarn-debug.*
+yarn-error.*

@@ -25,7 +25,7 @@ function escapeIcsText(value: string): string {
 
 export function buildDeadlinesIcs(
   deadlines: DeadlineItem[],
-  calendarName = 'Vuhoo Deadlines'
+  calendarName = 'Samay Deadlines'
 ): string {
   const now = Date.now();
   const stamp = formatIcsDateUtc(now);
@@ -36,7 +36,7 @@ export function buildDeadlinesIcs(
   const lines: string[] = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//Vuhoo//Academic Deadlines//EN',
+    'PRODID:-//Samay//Academic Deadlines//EN',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
     `X-WR-CALNAME:${escapeIcsText(calendarName)}`,
@@ -54,13 +54,13 @@ export function buildDeadlinesIcs(
 
     lines.push(
       'BEGIN:VEVENT',
-      `UID:vuhoo-${item.id}@academichub.app`,
+      `UID:samay-${item.id}@samay.app`,
       `DTSTAMP:${stamp}`,
       `DTSTART:${formatIcsDateUtc(startMs)}`,
       `DTEND:${formatIcsDateUtc(endMs)}`,
       `SUMMARY:${escapeIcsText(summary)}`,
       `DESCRIPTION:${escapeIcsText(descParts.join('\n'))}`,
-      `LOCATION:${escapeIcsText(item.submissionMode || 'Vuhoo')}`,
+      `LOCATION:${escapeIcsText(item.submissionMode || 'Samay')}`,
       'STATUS:CONFIRMED',
       'BEGIN:VALARM',
       'TRIGGER:-PT2H',
@@ -92,9 +92,9 @@ export async function exportDeadlinesToCalendar(
     };
   }
 
-  const calTitle = roomName ? `Vuhoo • ${roomName}` : 'Vuhoo Deadlines';
+  const calTitle = roomName ? `Samay • ${roomName}` : 'Samay Deadlines';
   const icsContent = buildDeadlinesIcs(upcoming, calTitle);
-  const fileName = 'vuhoo-deadlines.ics';
+  const fileName = 'samay-deadlines.ics';
 
   if (Platform.OS === 'web') {
     if (typeof document === 'undefined') {
@@ -152,7 +152,7 @@ export async function exportDeadlinesToCalendar(
       message:
         Platform.OS === 'ios'
           ? undefined
-          : `Exported ${upcoming.length} upcoming deadlines from Vuhoo.`,
+          : `Exported ${upcoming.length} upcoming deadlines from Samay.`,
     });
     return { exportedCount: upcoming.length };
   } catch (err) {

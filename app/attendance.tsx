@@ -44,14 +44,13 @@ import {
 } from '@/lib/attendanceCache';
 import { CUE_ATTENDANCE_URL } from '@/lib/cueExtractor';
 import { isDeviceOnline } from '@/lib/network';
-import { fonts } from '@/theme/tokens';
 import { triggerSelectionHaptic } from '@/utils/haptics';
 import { safeGoBack } from '@/utils/navigation';
 
 type SubjectFilterTab = 'all' | 'short' | 'safe';
 
 export default function AttendanceScreen() {
-  const { tokens, profile, session, showToast } = useApp();
+  const { fonts, tokens, profile, session, showToast } = useApp();
   const userId = profile.id || session?.user?.id || 'local-student';
 
   const [snapshot, setSnapshot] = useState<AttendanceSnapshot | null>(null);

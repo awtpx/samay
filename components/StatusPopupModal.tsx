@@ -2,10 +2,10 @@ import React from 'react';
 import { Modal, Pressable, Text, View } from 'react-native';
 import { AlertTriangle, CheckCircle2, X } from 'lucide-react-native';
 import { useApp } from '@/context/AppContext';
-import { fonts, getContrastingTextColor } from '@/theme/tokens';
+import { getContrastingTextColor } from '@/theme/tokens';
 
 export function StatusPopupModal() {
-  const { tokens, activePopup, popupQueueCount, dismissPopup } = useApp();
+  const { fonts, tokens, activePopup, popupQueueCount, dismissPopup } = useApp();
 
   if (!activePopup) return null;
 

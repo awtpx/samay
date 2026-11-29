@@ -25,7 +25,6 @@ import {
 } from '@/constants/mockData';
 import { PickedFilePayload, useApp } from '@/context/AppContext';
 import { stagePickedDocuments } from '@/lib/filePicker';
-import { fonts } from '@/theme/tokens';
 import { triggerSelectionHaptic } from '@/utils/haptics';
 
 const ASSET_CATEGORIES: AssetCategory[] = [
@@ -48,6 +47,7 @@ export function DashboardAssetsPanel({
   onFeedback,
 }: DashboardAssetsPanelProps) {
   const {
+    fonts,
     tokens,
     rooms,
     subjects,

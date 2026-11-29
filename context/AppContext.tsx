@@ -115,7 +115,6 @@ import {
   registerBackgroundSyncAsync,
   unregisterBackgroundSyncAsync,
 } from '@/lib/backgroundSync';
-import { readFocusMinutes, writeFocusMinutes } from '@/lib/focusStats';
 import {
   getCachedAssetIds,
   removeCachedAssetFile,
@@ -123,6 +122,7 @@ import {
 import { resolveNotificationTapAction } from '@/lib/notificationRouting';
 import {
   cacheReminderPrefs,
+  cancelMorningDigestAlerts,
   checkReliabilityPermissions,
   ensureAndroidChannel,
   getActiveNotificationChannelId,
@@ -141,8 +141,6 @@ import {
   sendAppUpdatePhoneAlert,
   sendBatchedAssetUploadAlert,
   sendImmediatePhoneAlert,
-  sendMorningDigestPreview,
-  syncMorningDigestAlert,
   syncUpcomingDeadlineAlerts,
 } from '@/lib/notifications';
 import {
@@ -173,10 +171,14 @@ import {
   resolveCourseCodeFallback,
 } from '@/lib/network';
 import {
+  AppFontPresetId,
+  AppFontSet,
   AppThemeTokens,
   buildThemeTokens,
   CustomThemePalette,
   CustomThemesMap,
+  getFontSet,
+  isValidFontPresetId,
   ThemeMode,
 } from '@/theme/tokens';
 import {
@@ -241,6 +243,10 @@ interface AppContextValue {
   setThemeMode: (mode: ThemeMode) => void;
   tokens: AppThemeTokens;
   toggleTheme: () => void;
+  fontPreset: AppFontPresetId;
+  fonts: AppFontSet;
+  setFontPreset: (preset: AppFontPresetId) => void;
+  isOnline: boolean;
   customThemes: CustomThemesMap;
   saveCustomTheme: (
     mode: ThemeMode,
@@ -280,9 +286,6 @@ interface AppContextValue {
   reminderPrefs: Required<ReminderPrefs>;
   toggleReminderPref: (key: keyof ReminderPrefs) => void;
   updateReminderPrefs: (patch: Partial<ReminderPrefs>) => void;
-  sendMorningBriefingPreview: () => Promise<void>;
-  focusMinutes: number;
-  addFocusMinutes: (minutes: number) => Promise<void>;
   scheduledAlertCount: number;
   backgroundSyncActive: boolean;
   pendingCompletionCount: number;
@@ -474,6 +477,7 @@ const DEFAULT_PROFILE: UserProfileRecord = {
 const EMPTY_OFFLINE_SET = new Set<string>();
 const THEME_MODE_STORAGE_KEY = 'vuhoo_theme_mode_v1';
 const CUSTOM_THEMES_STORAGE_KEY = 'vuhoo_custom_themes_v1';
+const FONT_PRESET_STORAGE_KEY = 'samay_font_preset_v1';
 
 function mergeLastSeenRecords(
   prev: Record<string, string>,
@@ -497,8 +501,10 @@ function mergeLastSeenRecords(
 const AppContext = createContext<AppContextValue | undefined>(undefined);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
-  const [themeMode, setThemeModeState] = useState<ThemeMode>('light');
+  const [themeMode, setThemeModeState] = useState<ThemeMode>('dark');
+  const [fontPreset, setFontPresetState] = useState<AppFontPresetId>('default');
   const [customThemes, setCustomThemes] = useState<CustomThemesMap>({});
+  const [isOnline, setIsOnline] = useState<boolean>(() => isDeviceOnline());
   const [role, setRoleState] = useState<UserRole>('student');
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -517,7 +523,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [reminderPrefs, setReminderPrefs] = useState<Required<ReminderPrefs>>(
     DEFAULT_REMINDER_PREFS
   );
-  const [focusMinutes, setFocusMinutes] = useState<number>(0);
   const [activeToast, setActiveToast] = useState<AppToastItem | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -585,6 +590,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const hasHydratedCacheRef = useRef(false);
   const recoveringSessionRef = useRef(false);
   const explicitSignOutRef = useRef(false);
+  const bootstrappedRef = useRef(false);
   const syncInFlightRef = useRef<Promise<{ error?: string; code?: string } | undefined> | null>(null);
   const sessionRef = useRef<Session | null>(session);
   const sessionUserId = session?.user?.id ?? null;
@@ -621,17 +627,76 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [customThemes, themeMode]
   );
 
+  const fonts = useMemo(() => getFontSet(fontPreset), [fontPreset]);
+
+  useEffect(() => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      const updateWebOnline = () => {
+        setIsOnline(typeof navigator !== 'undefined' ? navigator.onLine !== false : true);
+      };
+      updateWebOnline();
+      window.addEventListener('online', updateWebOnline);
+      window.addEventListener('offline', updateWebOnline);
+      return () => {
+        window.removeEventListener('online', updateWebOnline);
+        window.removeEventListener('offline', updateWebOnline);
+      };
+    }
+
+    let cancelled = false;
+    const probeConnectivity = async () => {
+      if (!isDeviceOnline()) {
+        if (!cancelled) setIsOnline(false);
+        return;
+      }
+      if (!isSupabaseConfigured) {
+        if (!cancelled) setIsOnline(true);
+        return;
+      }
+      const reachable = await probeSupabaseReachable(
+        supabaseUrl,
+        supabasePublishableKey,
+        3000
+      );
+      if (!cancelled) {
+        setIsOnline(reachable);
+      }
+    };
+
+    void probeConnectivity();
+    const timer = setInterval(() => {
+      if (AppState.currentState === 'active') {
+        void probeConnectivity();
+      }
+    }, 12_000);
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        void probeConnectivity();
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+      sub.remove();
+    };
+  }, []);
+
   useEffect(() => {
     let active = true;
     (async () => {
       try {
-        const [savedMode, savedCustomJson] = await Promise.all([
+        const [savedMode, savedCustomJson, savedFontPreset] = await Promise.all([
           AsyncStorage.getItem(THEME_MODE_STORAGE_KEY),
           AsyncStorage.getItem(CUSTOM_THEMES_STORAGE_KEY),
+          AsyncStorage.getItem(FONT_PRESET_STORAGE_KEY),
         ]);
         if (!active) return;
         if (savedMode === 'light' || savedMode === 'dark') {
           setThemeModeState(savedMode);
+        }
+        if (isValidFontPresetId(savedFontPreset)) {
+          setFontPresetState(savedFontPreset);
         }
         if (savedCustomJson) {
           const parsed = JSON.parse(savedCustomJson) as CustomThemesMap;
@@ -750,35 +815,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
     };
   }, []);
-
-  useEffect(() => {
-    const uid = session?.user?.id ?? profile.id;
-    if (!uid || uid === 'default-profile') {
-      setFocusMinutes(0);
-      return;
-    }
-    let active = true;
-    readFocusMinutes(uid).then((mins) => {
-      if (active) setFocusMinutes(mins);
-    });
-    return () => {
-      active = false;
-    };
-  }, [profile.id, session?.user?.id]);
-
-  const addFocusMinutes = useCallback(
-    async (minutes: number) => {
-      const uid = session?.user?.id ?? profile.id;
-      const delta = Math.max(0, Math.round(minutes));
-      if (!uid || uid === 'default-profile' || delta <= 0) return;
-      setFocusMinutes((prev) => {
-        const next = prev + delta;
-        void writeFocusMinutes(uid, next);
-        return next;
-      });
-    },
-    [profile.id, session?.user?.id]
-  );
 
   const reportActionError = useCallback(
     (
@@ -1028,12 +1064,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       latestUpdateIdRef.current = cached.latestPatchUpdate.id;
       if (isRemoteUpdateNewer(cached.latestPatchUpdate.versionLabel)) {
         setPendingApkUpdate(cached.latestPatchUpdate);
-        const dismissedId = await getDismissedUpdateId();
-        if (mountedRef.current && dismissedId !== cached.latestPatchUpdate.id) {
-          setActivePatchUpdate(cached.latestPatchUpdate);
-        }
+        setShouldShowUpdateScreen(true);
+        setActivePatchUpdate(null);
       } else {
         setPendingApkUpdate(null);
+        setShouldShowUpdateScreen(false);
         setActivePatchUpdate(null);
       }
     }
@@ -1139,7 +1174,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const effectiveReminderPrefs = await mergeWithDeviceSoundPrefs(
           loadedProfile.reminderPrefs
         );
-        if (!mountedRef.current) return;
+        if (!mountedRef.current || explicitSignOutRef.current || !sessionRef.current) return;
 
         setProfile({ ...loadedProfile, reminderPrefs: effectiveReminderPrefs });
         setRoleState(loadedProfile.role);
@@ -1203,10 +1238,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           if (isNewerThanInstalled) {
             if (mountedRef.current) {
               setPendingApkUpdate(validLatestUpdate);
-            }
-            const dismissedId = await getDismissedUpdateId();
-            if (mountedRef.current && dismissedId !== validLatestUpdate.id) {
-              setActivePatchUpdate(validLatestUpdate);
+              setApkUpdateTarget(validLatestUpdate);
+              setOtaTargetVersion(validLatestUpdate.versionLabel);
+              setOtaStage((prev) =>
+                prev === 'downloading' || prev === 'installing' || prev === 'ready'
+                  ? prev
+                  : 'up_to_date'
+              );
+              setActivePatchUpdate(null);
+              setShouldShowUpdateScreen(true);
             }
           } else if (mountedRef.current) {
             setPendingApkUpdate(null);
@@ -1416,6 +1456,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           }
         }
 
+        if (!mountedRef.current || explicitSignOutRef.current || !sessionRef.current) return;
+
         writeCachedAppState(userId, {
           userId,
           profile: { ...resolvedProfile, reminderPrefs: effectiveReminderPrefs },
@@ -1433,12 +1475,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }).catch(() => {});
 
         hasHydratedCacheRef.current = true;
+        setIsOnline(true);
         setSyncStatus('synced');
         setSyncMessage(null);
         return undefined;
       } catch (err: unknown) {
         if (!mountedRef.current) return;
         if (isNetworkError(err)) {
+          setIsOnline(false);
           const msg = 'Offline — showing saved data.';
           setSyncStatus('error');
           setSyncMessage(msg);
@@ -1558,8 +1602,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setSyncMessage(msg);
       return { error: msg, code: 'OFFLINE' };
     }
-    if (session) {
-      return syncFromSupabase(session);
+    const activeSession = sessionRef.current;
+    if (activeSession) {
+      return syncFromSupabase(activeSession);
     }
     if (recoveringSessionRef.current) return undefined;
 
@@ -1568,6 +1613,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const restored = await restoreSupabaseSessionFromVault();
       if (!mountedRef.current) return undefined;
       if (restored.session) {
+        sessionRef.current = restored.session;
         setSession(restored.session);
         setIsAuthenticated(true);
         await writeLastActiveUserId(restored.session.user.id);
@@ -1597,7 +1643,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } finally {
       recoveringSessionRef.current = false;
     }
-  }, [clearSessionData, restoreSupabaseSessionFromVault, session, syncFromSupabase]);
+  }, [clearSessionData, restoreSupabaseSessionFromVault, syncFromSupabase]);
 
   // Startup: hydrate local cache immediately from App Data for offline access, then silently verify/restore Supabase session
   useEffect(() => {
@@ -1607,6 +1653,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
 
     async function bootstrap() {
+      if (bootstrappedRef.current) return;
+      bootstrappedRef.current = true;
       if (!isSupabaseConfigured) {
         if (!mounted) return;
         setSyncStatus('error');
@@ -2023,7 +2071,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               latestUpdateIdRef.current = nextUpdate.id;
               if (isRemoteUpdateNewer(nextUpdate.versionLabel)) {
                 setPendingApkUpdate(nextUpdate);
-                setActivePatchUpdate(nextUpdate);
+                setApkUpdateTarget(nextUpdate);
+                setOtaTargetVersion(nextUpdate.versionLabel);
+                setOtaStage((prev) =>
+                  prev === 'downloading' || prev === 'installing' || prev === 'ready'
+                    ? prev
+                    : 'up_to_date'
+                );
+                setActivePatchUpdate(null);
+                setShouldShowUpdateScreen(true);
                 sendAppUpdatePhoneAlert(nextUpdate).catch(() => {});
               }
             }
@@ -2231,8 +2287,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       if (action.type === 'app-update') {
-        setActivePatchUpdate(action.update);
-        Linking.openURL(action.update.downloadUrl).catch(() => {});
+        setPendingApkUpdate(action.update);
+        setShouldShowUpdateScreen(true);
+        setActivePatchUpdate(null);
+        return;
       }
     };
 
@@ -2313,12 +2371,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           if (mountedRef.current) setScheduledAlertCount(count);
         })
         .catch(() => {});
-      syncMorningDigestAlert({
-        deadlines,
-        assets,
-        reminderPrefs,
-        courseAlerts,
-      }).catch(() => {});
+      cancelMorningDigestAlerts().catch(() => {});
     }, 900);
 
     return () => clearTimeout(timer);
@@ -2456,7 +2509,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const sendTestPhoneAlert = useCallback(async () => {
     triggerSelectionHaptic();
     const sent = await sendImmediatePhoneAlert({
-      title: 'Vuhoo Alerts Active',
+      title: 'Samay Alerts Active',
       body: 'Deadline updates and upcoming countdown reminders are enabled on this device.',
       bypassQuietHours: true,
     });
@@ -2469,7 +2522,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } else {
       showErrorPopup(
         'Notifications Permission Needed',
-        'Please allow notifications for Vuhoo in your phone Settings (or test inside the Android APK).'
+        'Please allow notifications for Samay in your phone Settings (or test inside the Android APK).'
       );
     }
   }, [showErrorPopup, showSuccessPopup]);
@@ -2500,9 +2553,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const dismissUpdateScreen = useCallback(() => {
+    if (pendingApkUpdate) return;
     clearPreviewTimers();
     setShouldShowUpdateScreen(false);
-  }, [clearPreviewTimers]);
+  }, [clearPreviewTimers, pendingApkUpdate]);
 
   const openApkInstallPermissionSettings = useCallback(async () => {
     await openInstallUnknownAppsSettings();
@@ -2700,7 +2754,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           setShouldShowUpdateScreen(false);
           showSuccessPopup(
             'Up to Date',
-            `Vuhoo APK v${installedAppVersion} is already on the latest release.`,
+            `Samay APK v${installedAppVersion} is already on the latest release.`,
             'LATEST APK'
           );
           return;
@@ -2784,7 +2838,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             } else {
               showSuccessPopup(
                 'Up to Date',
-                `Vuhoo APK v${installedAppVersion} already has the latest update.`,
+                `Samay APK v${installedAppVersion} already has the latest update.`,
                 'LATEST VERSION'
               );
             }
@@ -2817,7 +2871,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             } else {
               showSuccessPopup(
                 'Up to Date',
-                `Vuhoo APK v${installedAppVersion} already has the latest update.`,
+                `Samay APK v${installedAppVersion} already has the latest update.`,
                 'LATEST VERSION'
               );
             }
@@ -2882,7 +2936,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setShouldShowUpdateScreen(false);
       showSuccessPopup(
         'Patch Ready',
-        'The patch will apply automatically next time you open Vuhoo.',
+        'The patch will apply automatically next time you open Samay.',
         'QUEUED'
       );
     }
@@ -3138,6 +3192,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  const setFontPreset = useCallback((preset: AppFontPresetId) => {
+    triggerSelectionHaptic();
+    const safePreset: AppFontPresetId = isValidFontPresetId(preset) ? preset : 'default';
+    setFontPresetState(safePreset);
+    AsyncStorage.setItem(FONT_PRESET_STORAGE_KEY, safePreset).catch(() => {});
+  }, []);
+
   const saveCustomTheme = useCallback(
     async (mode: ThemeMode, palette: CustomThemePalette) => {
       const nextMap: CustomThemesMap = {
@@ -3159,7 +3220,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       showSuccessPopup(
         'Theme Applied',
-        `Your custom ${mode === 'dark' ? 'Dark' : 'Light'} theme colors are now live across Vuhoo.`,
+        `Your custom ${mode === 'dark' ? 'Dark' : 'Light'} theme colors are now live across Samay.`,
         'SAVED'
       );
     },
@@ -3863,20 +3924,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [reminderPrefs, updateReminderPrefs]
   );
 
-  const sendMorningBriefingPreview = useCallback(async () => {
-    triggerSelectionHaptic();
-    const res = await sendMorningDigestPreview({
-      deadlines,
-      assets,
-      courseAlerts,
-    });
-    if (res.sent) {
-      showToast('Morning Briefing preview sent to your notifications.');
-    } else {
-      showToast(res.summaryBody);
-    }
-  }, [assets, courseAlerts, deadlines, showToast]);
-
   const openCreateSheet = useCallback(
     (initialTab: 'deadline' | 'asset' | 'notice' = 'deadline') => {
       if (!canPublish) {
@@ -4288,11 +4335,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const prevUserId =
       session?.user?.id ??
       (profile.id !== 'default-profile' ? profile.id : undefined);
-    await clearAuthVaultRecord().catch(() => {});
+    const activeRoomId = profile.roomId;
+    sessionRef.current = null;
+    await Promise.all([
+      clearAuthVaultRecord().catch(() => {}),
+      clearLastActiveUserId().catch(() => {}),
+      clearCachedAppState(prevUserId).catch(() => {}),
+      clearBackgroundSyncState().catch(() => {}),
+    ]);
     if (isSupabaseConfigured) {
       if (session && isDeviceOnline()) {
         try {
-          await touchMemberPresenceRemote(profile.roomId).catch(() => {});
+          await touchMemberPresenceRemote(activeRoomId).catch(() => {});
           await supabase.auth.signOut();
         } catch (err) {
           await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
@@ -4309,8 +4363,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setSession(null);
     setIsAuthenticated(false);
     clearSessionData();
-    clearCachedAppState(prevUserId).catch(() => {});
-    clearBackgroundSyncState().catch(() => {});
+    await Promise.all([
+      clearAuthVaultRecord().catch(() => {}),
+      clearLastActiveUserId().catch(() => {}),
+      clearCachedAppState(prevUserId).catch(() => {}),
+      clearBackgroundSyncState().catch(() => {}),
+    ]);
     unregisterBackgroundSyncAsync().catch(() => {});
     setSyncStatus('local');
     setSyncMessage('Sign in to sync');
@@ -5199,12 +5257,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const dismissPatchUpdate = useCallback(
     (persistDismissal = true) => {
+      if (pendingApkUpdate) {
+        return;
+      }
       if (persistDismissal && activePatchUpdate?.id) {
         setDismissedUpdateId(activePatchUpdate.id).catch(() => {});
       }
       setActivePatchUpdate(null);
     },
-    [activePatchUpdate]
+    [activePatchUpdate, pendingApkUpdate]
   );
 
   const openPatchUpdate = useCallback((update: AppPatchUpdate) => {
@@ -5483,6 +5544,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setThemeMode,
       tokens,
       toggleTheme,
+      fontPreset,
+      fonts,
+      setFontPreset,
+      isOnline,
       customThemes,
       saveCustomTheme,
       resetCustomTheme,
@@ -5511,9 +5576,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       reminderPrefs,
       toggleReminderPref,
       updateReminderPrefs,
-      sendMorningBriefingPreview,
-      focusMinutes,
-      addFocusMinutes,
       scheduledAlertCount,
       backgroundSyncActive,
       pendingCompletionCount,
@@ -5613,6 +5675,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setThemeMode,
       tokens,
       toggleTheme,
+      fontPreset,
+      fonts,
+      setFontPreset,
+      isOnline,
       customThemes,
       saveCustomTheme,
       resetCustomTheme,
@@ -5640,9 +5706,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       reminderPrefs,
       toggleReminderPref,
       updateReminderPrefs,
-      sendMorningBriefingPreview,
-      focusMinutes,
-      addFocusMinutes,
       scheduledAlertCount,
       backgroundSyncActive,
       pendingCompletionCount,

@@ -7,7 +7,6 @@ import {
   type GroupedSubjectAttendance,
   SUBJECT_ELIGIBILITY_THRESHOLD,
 } from '@/lib/attendance';
-import { fonts } from '@/theme/tokens';
 import { triggerSelectionHaptic } from '@/utils/haptics';
 
 interface SubjectAttendanceCardProps {
@@ -27,7 +26,7 @@ export function SubjectAttendanceCard({
   onSimulateMiss,
   onResetGroupSim,
 }: SubjectAttendanceCardProps) {
-  const { tokens } = useApp();
+  const { fonts, tokens } = useApp();
 
   const jointAdvice = getSubjectJointAdvice(
     group,

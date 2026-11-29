@@ -10,7 +10,6 @@ import { ExternalLink, FileSpreadsheet } from 'lucide-react-native';
 import { useApp } from '@/context/AppContext';
 import { parseManualAttendanceInput } from '@/lib/attendance';
 import { CUE_PORTAL_URL } from '@/lib/cueExtractor';
-import { fonts } from '@/theme/tokens';
 import type {
   CuePortalWebViewHandle,
   CuePortalWebViewProps,
@@ -28,7 +27,7 @@ export const CuePortalWebView = forwardRef<
   { silent = false, onAttendanceExtracted, onLoadError, userId },
   ref
 ) {
-  const { tokens } = useApp();
+  const { fonts, tokens } = useApp();
   const [rawText, setRawText] = useState('');
   const [parseError, setParseError] = useState<string | null>(null);
 

@@ -3,10 +3,9 @@ import { Modal, Pressable, Text, View } from 'react-native';
 import { useSegments } from 'expo-router';
 import { RefreshCw, Sparkles, X } from 'lucide-react-native';
 import { useApp } from '@/context/AppContext';
-import { fonts } from '@/theme/tokens';
 
 export function OtaPatchModal() {
-  const { tokens, otaPatchReady, applyOtaPatchNow, dismissOtaPatch } = useApp();
+  const { fonts, tokens, otaPatchReady, applyOtaPatchNow, dismissOtaPatch } = useApp();
   const segments = useSegments();
 
   if (!otaPatchReady || segments[0] === 'app-update') return null;

@@ -22,11 +22,11 @@ import {
   Sparkles,
   Sun,
 } from 'lucide-react-native';
+import { SamayLogo } from '@/components/SamayLogo';
 import { useApp } from '@/context/AppContext';
 import {
   buildThemeTokens,
   contrastRatio,
-  fonts,
   getContrastingTextColor,
   hexToHsv,
   hsvToHex,
@@ -300,6 +300,7 @@ export default function ThemeCustomizerScreen() {
   const { mode: modeParam } = useLocalSearchParams<{ mode?: string }>();
   const {
     tokens,
+    fonts,
     customThemes,
     saveCustomTheme,
     resetCustomTheme,
@@ -382,6 +383,12 @@ export default function ThemeCustomizerScreen() {
       background: backgroundHex,
     });
   }, [backgroundHex, primaryHex, selectedMode]);
+
+  const previewIsCustom = Boolean(
+    selectedMode &&
+      (primaryHex !== themes[selectedMode].accent ||
+        backgroundHex !== themes[selectedMode].canvas),
+  );
 
   const handleSave = async () => {
     if (!selectedMode || saving) return;
@@ -684,18 +691,12 @@ export default function ThemeCustomizerScreen() {
                     }}
                   >
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                      <View
-                        style={{
-                          width: 28,
-                          height: 28,
-                          borderRadius: 9,
-                          backgroundColor: preview.accent,
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                        }}
-                      >
-                        <Check size={14} color={preview.accentInk} strokeWidth={2.8} />
-                      </View>
+                      <SamayLogo
+                        size={32}
+                        overrideTokens={preview}
+                        overrideMode={itemMode}
+                        hasCustomColor={isCustom}
+                      />
                       <View>
                         <Text
                           style={{
@@ -761,29 +762,37 @@ export default function ThemeCustomizerScreen() {
                     gap: 8,
                   }}
                 >
-                  <View
-                    style={{
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      gap: 6,
-                      backgroundColor: previewTokens.accentSoft,
-                      borderColor: previewTokens.accentBorder,
-                      borderWidth: 1,
-                      paddingHorizontal: 9,
-                      paddingVertical: 4,
-                      borderRadius: 999,
-                    }}
-                  >
-                    <Sparkles size={11} color={previewTokens.accentText} />
-                    <Text
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <SamayLogo
+                      size={28}
+                      overrideTokens={previewTokens}
+                      overrideMode={selectedMode ?? 'dark'}
+                      hasCustomColor={previewIsCustom}
+                    />
+                    <View
                       style={{
-                        fontFamily: fonts.bodyBold,
-                        fontSize: 10,
-                        color: previewTokens.accentText,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 6,
+                        backgroundColor: previewTokens.accentSoft,
+                        borderColor: previewTokens.accentBorder,
+                        borderWidth: 1,
+                        paddingHorizontal: 9,
+                        paddingVertical: 4,
+                        borderRadius: 999,
                       }}
                     >
-                      LIVE PREVIEW
-                    </Text>
+                      <Sparkles size={11} color={previewTokens.accentText} />
+                      <Text
+                        style={{
+                          fontFamily: fonts.bodyBold,
+                          fontSize: 10,
+                          color: previewTokens.accentText,
+                        }}
+                      >
+                        LIVE PREVIEW
+                      </Text>
+                    </View>
                   </View>
 
                   <View

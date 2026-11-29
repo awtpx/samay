@@ -35,7 +35,6 @@ import {
 } from '@/constants/mockData';
 import { PickedFilePayload, useApp } from '@/context/AppContext';
 import { stagePickedDocuments } from '@/lib/filePicker';
-import { fonts } from '@/theme/tokens';
 import { triggerSelectionHaptic } from '@/utils/haptics';
 
 const DEADLINE_TYPES: DeadlineItem['type'][] = ['Assignment', 'Lab', 'Quiz', 'Exam'];
@@ -51,6 +50,7 @@ const ASSET_CATEGORY_CHOICES = ASSET_CATEGORIES.filter(
 
 export function CreateActionSheet() {
   const {
+    fonts,
     tokens,
     role,
     canPublish,
@@ -63,7 +63,6 @@ export function CreateActionSheet() {
     addAssetsBatch,
     publishAdminPopup,
     classSubjects: subjects,
-    syncStatus,
     session,
     showErrorPopup,
   } = useApp();
@@ -393,10 +392,8 @@ export function CreateActionSheet() {
                 color: tokens.inkMuted,
               }}
             >
-              {syncStatus === 'synced'
-                ? 'Live sync active'
-                : session
-                ? 'Uploads directly to cloud storage'
+              {session
+                ? 'Publish updates directly to your classroom'
                 : 'Sign in required to publish updates'}
             </Text>
           </View>

@@ -9,11 +9,10 @@ import {
   groupSubjectsIntoAggregates,
 } from '@/lib/attendance';
 import { readAttendanceSnapshot } from '@/lib/attendanceCache';
-import { fonts } from '@/theme/tokens';
 import { triggerSelectionHaptic } from '@/utils/haptics';
 
 export function HomeAttendanceWidget() {
-  const { tokens, profile, session } = useApp();
+  const { fonts, tokens, profile, session } = useApp();
   const userId = profile.id || session?.user?.id || 'local-student';
   const [snapshot, setSnapshot] = useState<AttendanceSnapshot | null>(null);
 

@@ -1188,153 +1188,18 @@ export async function getSupportedDevicePushTokens(): Promise<{
   return { expoPushToken, devicePushToken, appVersion };
 }
 
-export async function buildMorningDigestSummary(input: {
-  deadlines: DeadlineItem[];
-  assets: AssetItem[];
-  courseAlerts: Record<string, boolean>;
-  targetDate?: Date;
-}): Promise<{ title: string; body: string; dueTodayCount: number; recentAssetCount: number }> {
-  const refDate = input.targetDate ?? new Date();
-  const dayStart = new Date(refDate);
-  dayStart.setHours(0, 0, 0, 0);
-  const dayEnd = new Date(refDate);
-  dayEnd.setHours(23, 59, 59, 999);
-
-  const dueToday = input.deadlines.filter((d) => {
-    if (d.completed) return false;
-    if (d.courseCode !== 'GEN' && input.courseAlerts[d.courseCode] === false) {
-      return false;
-    }
-    return d.dueAt >= dayStart.getTime() && d.dueAt <= dayEnd.getTime();
-  });
-
-  const recentAssets = input.assets.filter((a) => {
-    const label = (a.uploadedAt || '').toLowerCase();
-    return (
-      label.includes('just now') ||
-      label.includes('m ago') ||
-      label.includes('h ago') ||
-      label.includes('yesterday')
+export async function cancelMorningDigestAlerts(): Promise<void> {
+  if (Platform.OS === 'web') return;
+  try {
+    const existing = await Notifications.getAllScheduledNotificationsAsync();
+    await Promise.all(
+      existing
+        .filter((item) => item.content.data?.kind === 'morning-digest')
+        .map((item) =>
+          Notifications.cancelScheduledNotificationAsync(item.identifier)
+        )
     );
-  });
-
-  const queuedQuiet = await readQuietDigestQueue();
-  const quietAssetCount = queuedQuiet.filter((q) => q.kind === 'asset').length;
-  const effectiveAssetCount = Math.max(recentAssets.length, quietAssetCount);
-
-  const parts: string[] = [];
-  if (dueToday.length > 0) {
-    parts.push(
-      `${dueToday.length} ${dueToday.length === 1 ? 'deadline' : 'deadlines'} due today`
-    );
-  } else {
-    parts.push('No deadlines due today');
+  } catch {
+    // Ignore cleanup errors on unsupported targets
   }
-
-  if (effectiveAssetCount > 0) {
-    parts.push(
-      `${effectiveAssetCount} new ${effectiveAssetCount === 1 ? 'file' : 'files'} added recently`
-    );
-  }
-
-  if (dueToday.length > 0) {
-    const first = dueToday[0];
-    parts.push(`Next: ${first.courseCode} ${first.title}`);
-  }
-
-  return {
-    title: 'Morning Briefing • Samay',
-    body: parts.join(' • '),
-    dueTodayCount: dueToday.length,
-    recentAssetCount: effectiveAssetCount,
-  };
-}
-
-export async function syncMorningDigestAlert(input: {
-  deadlines: DeadlineItem[];
-  assets: AssetItem[];
-  reminderPrefs: ReminderPrefs;
-  courseAlerts: Record<string, boolean>;
-  headless?: boolean;
-}): Promise<boolean> {
-  if (Platform.OS === 'web') return false;
-
-  const prefs = normalizeReminderPrefs(input.reminderPrefs);
-  const granted = await initializePhoneNotifications(
-    !input.headless,
-    prefs.notificationSound,
-    prefs.customSoundUri
-  );
-  if (!granted) return false;
-
-  const existing = await Notifications.getAllScheduledNotificationsAsync();
-  await Promise.all(
-    existing
-      .filter((item) => item.content.data?.kind === 'morning-digest')
-      .map((item) =>
-        Notifications.cancelScheduledNotificationAsync(item.identifier)
-      )
-  );
-
-  if (!prefs.morningDigestEnabled) return false;
-
-  const digestMin = parseHHMM(prefs.morningDigestTime, 8 * 60);
-  const digestHour = Math.floor(digestMin / 60);
-  const digestMinute = digestMin % 60;
-
-  const nextTrigger = new Date();
-  nextTrigger.setHours(digestHour, digestMinute, 0, 0);
-  if (nextTrigger.getTime() <= Date.now() + 10_000) {
-    nextTrigger.setDate(nextTrigger.getDate() + 1);
-  }
-
-  const summary = await buildMorningDigestSummary({
-    deadlines: input.deadlines,
-    assets: input.assets,
-    courseAlerts: input.courseAlerts,
-    targetDate: nextTrigger,
-  });
-
-  const channelCfg = await ensureAndroidChannel(
-    prefs.notificationSound,
-    prefs.customSoundUri
-  );
-  await Notifications.scheduleNotificationAsync({
-    content: {
-      title: summary.title,
-      body: summary.body,
-      sound: channelCfg.iosSound,
-      priority: Notifications.AndroidNotificationPriority.DEFAULT,
-      data: {
-        kind: 'morning-digest',
-      },
-    },
-    trigger: {
-      type: Notifications.SchedulableTriggerInputTypes.DATE,
-      date: nextTrigger,
-      channelId: channelCfg.channelId,
-    },
-  });
-
-  return true;
-}
-
-export async function sendMorningDigestPreview(input: {
-  deadlines: DeadlineItem[];
-  assets: AssetItem[];
-  courseAlerts: Record<string, boolean>;
-}): Promise<{ sent: boolean; summaryBody: string }> {
-  const summary = await buildMorningDigestSummary({
-    deadlines: input.deadlines,
-    assets: input.assets,
-    courseAlerts: input.courseAlerts,
-    targetDate: new Date(),
-  });
-  const sent = await sendImmediatePhoneAlert({
-    title: summary.title,
-    body: summary.body,
-    bypassQuietHours: true,
-    data: { kind: 'morning-digest' },
-  });
-  return { sent, summaryBody: summary.body };
 }

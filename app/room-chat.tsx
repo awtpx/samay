@@ -31,7 +31,6 @@ import {
   sendRoomMessageRemote,
 } from '@/lib/academicService';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
-import { fonts } from '@/theme/tokens';
 import { triggerSelectionHaptic } from '@/utils/haptics';
 
 function formatMessageTime(iso: string): string {
@@ -42,6 +41,7 @@ function formatMessageTime(iso: string): string {
 
 export default function RoomChatScreen() {
   const {
+    fonts,
     tokens,
     role,
     profile,

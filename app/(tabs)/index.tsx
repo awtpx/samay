@@ -9,10 +9,9 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { AlarmClock, CalendarPlus, Check, Clock3, Trash2 } from 'lucide-react-native';
+import { AlarmClock, CalendarPlus, Check, Trash2 } from 'lucide-react-native';
 import { AppHeader } from '@/components/AppHeader';
 import { HomeAttendanceWidget } from '@/components/attendance/HomeAttendanceWidget';
-import { FocusSprintWidget } from '@/components/FocusSprintWidget';
 import { ProgressPieChart } from '@/components/ProgressPieChart';
 import {
   CartoonBooksBuddy,
@@ -23,7 +22,7 @@ import {
   SubjectFilter,
 } from '@/constants/mockData';
 import { useApp } from '@/context/AppContext';
-import { contrastRatio, fonts, getContrastingTextColor } from '@/theme/tokens';
+import { contrastRatio, getContrastingTextColor } from '@/theme/tokens';
 import { triggerSelectionHaptic } from '@/utils/haptics';
 import { exportDeadlinesToCalendar } from '@/utils/icsExport';
 import {
@@ -43,7 +42,7 @@ const MinimalDeadlineRow = memo(function MinimalDeadlineRow({
   onToggle: (id: string) => void;
   onDelete?: (id: string) => void;
 }) {
-  const { tokens } = useApp();
+  const { tokens, fonts } = useApp();
   const urgency = getDeadlineUrgency(item.dueAt, item.completed, now);
   const countdownText = formatCountdown(item.dueAt, now);
   const dueTimestamp = formatDueTimestamp(item.dueAt, now);
@@ -172,11 +171,11 @@ const MinimalDeadlineRow = memo(function MinimalDeadlineRow({
 export default function DeadlinesScreen() {
   const {
     tokens,
+    fonts,
     role,
     searchQuery,
     deadlines,
     classSubjects: subjects,
-    pendingCompletionCount,
     toggleDeadlineComplete,
     deleteDeadline,
     refreshRemoteData,
@@ -262,10 +261,6 @@ export default function DeadlinesScreen() {
   const heroUrgency = heroDeadline
     ? getDeadlineUrgency(heroDeadline.dueAt, heroDeadline.completed, now)
     : 'completed';
-
-  const isHeroUnder24h = Boolean(
-    heroDeadline && heroDeadline.dueAt - now <= 24 * 60 * 60 * 1000
-  );
 
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -367,35 +362,6 @@ export default function DeadlinesScreen() {
       </ScrollView>
 
       <View style={{ paddingHorizontal: 16, gap: 14, marginTop: 4 }}>
-        {pendingCompletionCount > 0 ? (
-          <View
-            style={{
-              backgroundColor: tokens.status.dueSoon.bg,
-              borderRadius: 12,
-              borderWidth: 1,
-              borderColor: tokens.status.dueSoon.border,
-                paddingHorizontal: 12,
-                paddingVertical: 8,
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 8,
-              }}
-            >
-              <Clock3 size={14} color={tokens.status.dueSoon.text} />
-              <Text
-                style={{
-                  flex: 1,
-                  fontFamily: fonts.bodyMedium,
-                  fontSize: 12,
-                  color: tokens.status.dueSoon.text,
-                }}
-              >
-                {pendingCompletionCount} offline completion{' '}
-                {pendingCompletionCount === 1 ? 'change' : 'changes'} cached — syncing automatically once internet is available.
-              </Text>
-            </View>
-          ) : null}
-
           {/* Minimal Hero "Next Up" Card */}
           <View
             style={{
@@ -624,11 +590,6 @@ export default function DeadlinesScreen() {
               </View>
             )}
           </View>
-
-          {/* Focus Sprint Widget (when nearest deadline is under 24h) */}
-          {isHeroUnder24h && heroDeadline ? (
-            <FocusSprintWidget deadline={heroDeadline} />
-          ) : null}
 
           {/* Progress Pie Graph */}
           <ProgressPieChart

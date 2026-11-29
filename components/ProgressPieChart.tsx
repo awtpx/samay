@@ -2,7 +2,6 @@ import React from 'react';
 import { Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { useApp } from '@/context/AppContext';
-import { fonts } from '@/theme/tokens';
 
 interface ProgressPieChartProps {
   completedCount: number;
@@ -15,7 +14,7 @@ export function ProgressPieChart({
   urgentCount,
   totalCount,
 }: ProgressPieChartProps) {
-  const { tokens } = useApp();
+  const { fonts, tokens } = useApp();
 
   const size = 84;
   const strokeWidth = 9;

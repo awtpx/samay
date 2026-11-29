@@ -10,8 +10,9 @@ import {
   Sun,
   X,
 } from 'lucide-react-native';
+import { NetworkStatusDot } from '@/components/NetworkStatusDot';
+import { SamayLogo } from '@/components/SamayLogo';
 import { useApp } from '@/context/AppContext';
-import { fonts } from '@/theme/tokens';
 
 interface AppHeaderProps {
   title: string;
@@ -22,13 +23,13 @@ export function AppHeader({ title, subtitle }: AppHeaderProps) {
   const {
     themeMode,
     tokens,
+    fonts,
     toggleTheme,
     role,
     searchQuery,
     setSearchQuery,
     isSearchOpen,
     toggleSearch,
-    syncStatus,
     profile,
   } = useApp();
 
@@ -57,49 +58,46 @@ export function AppHeader({ title, subtitle }: AppHeaderProps) {
           marginBottom: 8,
         }}
       >
-        <Pressable
-          onPress={() => {
-            if (hasPublishRights) router.push('/admin');
-          }}
+        <View
           style={{
             flexShrink: 1,
             flexDirection: 'row',
             alignItems: 'center',
-            gap: 6,
-            backgroundColor: tokens.accentSoft,
-            borderColor: tokens.accentBorder,
-            borderWidth: 1,
-            paddingHorizontal: 10,
-            paddingVertical: 4,
-            borderRadius: 999,
+            gap: 8,
           }}
         >
-          <View
-            style={{
-              width: 6,
-              height: 6,
-              borderRadius: 3,
-              backgroundColor:
-                syncStatus === 'synced'
-                  ? tokens.status.completed.text
-                  : syncStatus === 'error'
-                  ? tokens.status.urgent.text
-                  : tokens.accentText,
+          <NetworkStatusDot size={9} />
+          <Pressable
+            onPress={() => {
+              if (hasPublishRights) router.push('/admin');
             }}
-          />
-          <Text
-            numberOfLines={1}
             style={{
               flexShrink: 1,
-              fontFamily: fonts.bodyBold,
-              fontSize: 10,
-              letterSpacing: 0.3,
-              color: tokens.accentText,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 6,
+              backgroundColor: tokens.accentSoft,
+              borderColor: tokens.accentBorder,
+              borderWidth: 1,
+              paddingHorizontal: 10,
+              paddingVertical: 4,
+              borderRadius: 999,
             }}
           >
-            {profile.semesterBadge}
-          </Text>
-        </Pressable>
+            <Text
+              numberOfLines={1}
+              style={{
+                flexShrink: 1,
+                fontFamily: fonts.bodyBold,
+                fontSize: 10,
+                letterSpacing: 0.3,
+                color: tokens.accentText,
+              }}
+            >
+              {profile.semesterBadge}
+            </Text>
+          </Pressable>
+        </View>
 
         <View
           style={{
@@ -231,24 +229,35 @@ export function AppHeader({ title, subtitle }: AppHeaderProps) {
       <View
         style={{
           flexDirection: 'row',
-          alignItems: 'baseline',
+          alignItems: 'center',
           justifyContent: 'space-between',
           gap: 10,
         }}
       >
-        <Text
-          numberOfLines={1}
+        <View
           style={{
             flex: 1,
             flexShrink: 1,
-            fontFamily: fonts.bodyBold,
-            fontSize: 23,
-            letterSpacing: -0.4,
-            color: tokens.inkPrimary,
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 9,
           }}
         >
-          {title}
-        </Text>
+          <SamayLogo size={28} />
+          <Text
+            numberOfLines={1}
+            style={{
+              flex: 1,
+              flexShrink: 1,
+              fontFamily: fonts.bodyBold,
+              fontSize: 23,
+              letterSpacing: -0.4,
+              color: tokens.inkPrimary,
+            }}
+          >
+            {title}
+          </Text>
+        </View>
         {subtitle ? (
           <Text
             numberOfLines={1}

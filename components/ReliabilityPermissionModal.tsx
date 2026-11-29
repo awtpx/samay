@@ -17,7 +17,6 @@ import {
   X,
 } from 'lucide-react-native';
 import { useApp } from '@/context/AppContext';
-import { fonts } from '@/theme/tokens';
 
 interface PermissionRowProps {
   title: string;
@@ -38,7 +37,7 @@ function PermissionRow({
   onAction,
   icon,
 }: PermissionRowProps) {
-  const { tokens } = useApp();
+  const { fonts, tokens } = useApp();
 
   const statusColor =
     state === 'allowed'
@@ -178,6 +177,7 @@ function PermissionRow({
 
 export function ReliabilityPermissionModal() {
   const {
+    fonts,
     tokens,
     reliabilityStatus,
     reliabilityPromptVisible,

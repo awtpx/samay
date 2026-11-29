@@ -20,7 +20,6 @@ import {
 } from 'lucide-react-native';
 import { ClassRoom, RoomParticipant, UserRole } from '@/constants/mockData';
 import { useApp } from '@/context/AppContext';
-import { fonts } from '@/theme/tokens';
 import { triggerSelectionHaptic } from '@/utils/haptics';
 
 type RoleFilter = 'all' | 'cr_faculty' | 'student';
@@ -45,6 +44,7 @@ export function DashboardPeoplePanel({
   onFeedback,
 }: DashboardPeoplePanelProps) {
   const {
+    fonts,
     tokens,
     rooms,
     participants,

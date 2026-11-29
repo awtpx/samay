@@ -24,12 +24,11 @@ import {
 import { AtomBackground } from '@/components/AtomBackground';
 import { ClassRoom } from '@/constants/mockData';
 import { useApp } from '@/context/AppContext';
-import { fonts } from '@/theme/tokens';
 import { triggerSelectionHaptic } from '@/utils/haptics';
 import { safeGoBack } from '@/utils/navigation';
 
 export default function RegisterScreen() {
-  const { themeMode, tokens, verifyRoomCode, signUpWithEmail } = useApp();
+  const { fonts, themeMode, tokens, verifyRoomCode, signUpWithEmail } = useApp();
 
   const [roomCode, setRoomCode] = useState('');
   const [verifiedRoom, setVerifiedRoom] = useState<ClassRoom | null>(null);
@@ -108,8 +107,6 @@ export default function RegisterScreen() {
         setSuccessMsg(
           `Registered in ${verifiedRoom.roomName}! Confirm your email, then sign in.`
         );
-      } else {
-        router.replace('/(tabs)');
       }
     } finally {
       setLoading(false);

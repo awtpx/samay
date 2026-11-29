@@ -35,8 +35,6 @@ export interface ReminderPrefs {
   quietHoursEnabled?: boolean;
   quietHoursStart?: string;
   quietHoursEnd?: string;
-  morningDigestEnabled?: boolean;
-  morningDigestTime?: string;
   notificationSound?: NotificationSoundId;
   customSoundUri?: string;
   customSoundName?: string;
@@ -49,8 +47,6 @@ export const DEFAULT_REMINDER_PREFS: Required<ReminderPrefs> = {
   quietHoursEnabled: false,
   quietHoursStart: '23:00',
   quietHoursEnd: '07:00',
-  morningDigestEnabled: true,
-  morningDigestTime: '08:00',
   notificationSound: 'vuhoo_chime',
   customSoundUri: '',
   customSoundName: '',
@@ -91,11 +87,6 @@ export function normalizeReminderPrefs(
       raw?.quietHoursStart?.trim() || DEFAULT_REMINDER_PREFS.quietHoursStart,
     quietHoursEnd:
       raw?.quietHoursEnd?.trim() || DEFAULT_REMINDER_PREFS.quietHoursEnd,
-    morningDigestEnabled:
-      raw?.morningDigestEnabled ?? DEFAULT_REMINDER_PREFS.morningDigestEnabled,
-    morningDigestTime:
-      raw?.morningDigestTime?.trim() ||
-      DEFAULT_REMINDER_PREFS.morningDigestTime,
     notificationSound: sound,
     customSoundUri,
     customSoundName,

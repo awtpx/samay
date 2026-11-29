@@ -19,8 +19,6 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
-  Cloud,
-  CloudOff,
   Download,
   FolderOpen,
   Image as ImageIcon,
@@ -30,7 +28,6 @@ import {
   Moon,
   Pencil,
   Plus,
-  RefreshCw,
   RotateCcw,
   Send,
   ShieldAlert,
@@ -42,12 +39,12 @@ import {
 import { DashboardAssetsPanel } from '@/components/DashboardAssetsPanel';
 import { DashboardDeadlinesPanel } from '@/components/DashboardDeadlinesPanel';
 import { DashboardPeoplePanel } from '@/components/DashboardPeoplePanel';
+import { NetworkStatusDot } from '@/components/NetworkStatusDot';
 import { AdminPopupSeverity } from '@/constants/mockData';
 import { PickedFilePayload, useApp } from '@/context/AppContext';
 import { resetRoomMessagesRemote } from '@/lib/academicService';
 import { stagePickedDocuments } from '@/lib/filePicker';
 import { supabase } from '@/lib/supabase';
-import { fonts } from '@/theme/tokens';
 import { safeGoBack } from '@/utils/navigation';
 
 type DashboardTab =
@@ -63,6 +60,7 @@ export default function AdminRoomManagerScreen() {
     themeMode,
     toggleTheme,
     tokens,
+    fonts,
     role,
     canPublish,
     profile,
@@ -79,10 +77,6 @@ export default function AdminRoomManagerScreen() {
     addSubject,
     updateSubject,
     deleteSubject,
-    syncStatus,
-    syncMessage,
-    session,
-    refreshRemoteData,
     installedAppDisplayVersion,
     appUpdates,
     publishAppUpdate,
@@ -1244,21 +1238,24 @@ export default function AdminRoomManagerScreen() {
           backgroundColor: tokens.surface,
         }}
       >
-        <Pressable
-          onPress={() => safeGoBack('/(tabs)/profile')}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
-        >
-          <ArrowLeft size={18} color={tokens.inkPrimary} />
-          <Text
-            style={{
-              fontFamily: fonts.bodyBold,
-              fontSize: isDesktop ? 17 : 15,
-              color: tokens.inkPrimary,
-            }}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <NetworkStatusDot size={8} />
+          <Pressable
+            onPress={() => safeGoBack('/(tabs)/profile')}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
           >
-            {isAdmin ? 'Admin Console' : 'CR Dashboard'}
-          </Text>
-        </Pressable>
+            <ArrowLeft size={18} color={tokens.inkPrimary} />
+            <Text
+              style={{
+                fontFamily: fonts.bodyBold,
+                fontSize: isDesktop ? 17 : 15,
+                color: tokens.inkPrimary,
+              }}
+            >
+              {isAdmin ? 'Admin Console' : 'CR Dashboard'}
+            </Text>
+          </Pressable>
+        </View>
 
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <View
@@ -1383,138 +1380,6 @@ export default function AdminRoomManagerScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {/* Real-time Supabase Sync Status Banner */}
-          {(() => {
-            const isOfflineCacheMode =
-              syncStatus === 'error' &&
-              Boolean(syncMessage?.toLowerCase().includes('offline'));
-            return (
-          <View
-            style={{
-              backgroundColor:
-                syncStatus === 'synced' && session
-                  ? tokens.status.completed.bg
-                  : isOfflineCacheMode
-                  ? tokens.status.dueSoon.bg
-                  : syncStatus === 'error'
-                  ? tokens.status.urgent.bg
-                  : tokens.surface,
-              borderColor:
-                syncStatus === 'synced' && session
-                  ? tokens.status.completed.border
-                  : isOfflineCacheMode
-                  ? tokens.status.dueSoon.border
-                  : syncStatus === 'error'
-                  ? tokens.status.urgent.border
-                  : tokens.divider,
-              borderWidth: 1,
-              borderRadius: 12,
-              paddingHorizontal: 14,
-              paddingVertical: 10,
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 10,
-            }}
-          >
-            <View
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 10,
-                flex: 1,
-              }}
-            >
-              {syncStatus === 'synced' && session ? (
-                <Cloud size={17} color={tokens.status.completed.text} />
-              ) : (
-                <CloudOff
-                  size={17}
-                  color={
-                    isOfflineCacheMode
-                      ? tokens.status.dueSoon.text
-                      : syncStatus === 'error'
-                      ? tokens.status.urgent.text
-                      : tokens.inkMuted
-                  }
-                />
-              )}
-              <View style={{ flex: 1 }}>
-                <Text
-                  style={{
-                    fontFamily: fonts.bodyBold,
-                    fontSize: 12.5,
-                    color:
-                      syncStatus === 'synced' && session
-                        ? tokens.status.completed.text
-                        : isOfflineCacheMode
-                        ? tokens.status.dueSoon.text
-                        : syncStatus === 'error'
-                        ? tokens.status.urgent.text
-                        : tokens.inkPrimary,
-                  }}
-                >
-                  {syncStatus === 'syncing'
-                    ? 'Syncing changes...'
-                    : syncStatus === 'synced' && session
-                    ? 'Live Sync Active'
-                    : isOfflineCacheMode
-                    ? 'Offline Cache Active'
-                    : syncStatus === 'error'
-                    ? 'Sync Attention Needed'
-                    : 'Not Connected'}
-                </Text>
-                <Text
-                  style={{
-                    fontFamily: fonts.bodyRegular,
-                    fontSize: 11.5,
-                    color:
-                      isOfflineCacheMode
-                        ? tokens.status.dueSoon.text
-                        : syncStatus === 'error'
-                        ? tokens.status.urgent.text
-                        : tokens.inkMuted,
-                    marginTop: 1,
-                  }}
-                >
-                  {syncMessage
-                    ? syncMessage
-                    : session
-                    ? 'All changes sync across connected devices immediately.'
-                    : 'Sign in with internet access to manage classroom data.'}
-                </Text>
-              </View>
-            </View>
-
-            <Pressable
-              onPress={() => {
-                void refreshRemoteData();
-              }}
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 6,
-                backgroundColor: tokens.accentSoft,
-                paddingHorizontal: 10,
-                paddingVertical: 6,
-                borderRadius: 8,
-              }}
-            >
-              <RefreshCw size={13} color={tokens.accent} />
-              <Text
-                style={{
-                  fontFamily: fonts.bodyBold,
-                  fontSize: 11.5,
-                  color: tokens.accent,
-                }}
-              >
-                Sync
-              </Text>
-            </Pressable>
-          </View>
-            );
-          })()}
-
           {feedback ? (
             <View
               style={{

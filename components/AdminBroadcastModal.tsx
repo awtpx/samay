@@ -8,7 +8,7 @@ import {
   X,
 } from 'lucide-react-native';
 import { useApp } from '@/context/AppContext';
-import { fonts, getContrastingTextColor } from '@/theme/tokens';
+import { getContrastingTextColor } from '@/theme/tokens';
 
 function sanitizeActionHttpUrl(rawUrl?: string): string | null {
   const trimmed = rawUrl?.trim();
@@ -35,6 +35,7 @@ function sanitizeActionHttpUrl(rawUrl?: string): string | null {
 
 export function AdminBroadcastModal() {
   const {
+    fonts,
     tokens,
     activeAdminPopup,
     dismissAdminPopup,

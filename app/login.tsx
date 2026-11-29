@@ -21,14 +21,16 @@ import {
   Sun,
 } from 'lucide-react-native';
 import { AtomBackground } from '@/components/AtomBackground';
+import { NetworkStatusDot } from '@/components/NetworkStatusDot';
+import { SamayLogo } from '@/components/SamayLogo';
 import { CartoonStudyOwl } from '@/components/StudyIllustrations';
 import { useApp } from '@/context/AppContext';
-import { fonts } from '@/theme/tokens';
 
 export default function LoginScreen() {
   const {
     themeMode,
     tokens,
+    fonts,
     toggleTheme,
     signInWithEmail,
     resetPasswordForEmail,
@@ -59,8 +61,6 @@ export default function LoginScreen() {
       const res = await signInWithEmail(email.trim(), password, { silent: true });
       if (res.error) {
         setErrorMsg(res.error);
-      } else {
-        router.replace('/(tabs)');
       }
     } finally {
       setLoading(false);
@@ -128,23 +128,33 @@ export default function LoginScreen() {
         >
           <View
             style={{
-              backgroundColor: tokens.accentSoft,
-              borderColor: tokens.accentBorder,
-              borderWidth: 1,
-              paddingHorizontal: 10,
-              paddingVertical: 5,
-              borderRadius: 999,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 8,
             }}
           >
-            <Text
+            <NetworkStatusDot size={9} />
+            <SamayLogo size={30} />
+            <View
               style={{
-                fontFamily: fonts.bodyBold,
-                fontSize: 11,
-                color: tokens.accentText,
+                backgroundColor: tokens.accentSoft,
+                borderColor: tokens.accentBorder,
+                borderWidth: 1,
+                paddingHorizontal: 10,
+                paddingVertical: 5,
+                borderRadius: 999,
               }}
             >
-              SAMAY
-            </Text>
+              <Text
+                style={{
+                  fontFamily: fonts.bodyBold,
+                  fontSize: 11,
+                  color: tokens.accentText,
+                }}
+              >
+                SAMAY
+              </Text>
+            </View>
           </View>
 
           <Pressable

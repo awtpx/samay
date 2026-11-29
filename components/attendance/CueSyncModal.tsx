@@ -20,7 +20,6 @@ import {
 import { useApp } from '@/context/AppContext';
 import type { AttendanceSnapshot } from '@/lib/attendance';
 import { CUE_PORTAL_URL } from '@/lib/cueExtractor';
-import { fonts } from '@/theme/tokens';
 import { triggerSelectionHaptic } from '@/utils/haptics';
 import { CuePortalWebView } from './CuePortalWebView';
 import type { CuePortalWebViewHandle } from './CuePortalWebView.types';
@@ -51,7 +50,7 @@ export function CueSyncModal({
   onClose,
   onSynced,
 }: CueSyncModalProps) {
-  const { tokens, showToast } = useApp();
+  const { fonts, tokens, showToast } = useApp();
   const webViewRef = useRef<CuePortalWebViewHandle | null>(null);
   const [status, setStatus] = useState<PortalStatus>('loading');
   const [currentUrl, setCurrentUrl] = useState(initialUrl);

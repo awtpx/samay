@@ -5,7 +5,6 @@ import React, { useEffect, useState } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 import {
   type ErrorBoundaryProps,
-  router,
   Stack,
   useSegments,
 } from 'expo-router';
@@ -23,7 +22,20 @@ import {
   Montserrat_600SemiBold,
   Montserrat_700Bold,
 } from '@expo-google-fonts/montserrat';
+import {
+  DMSans_400Regular,
+  DMSans_500Medium,
+  DMSans_600SemiBold,
+  DMSans_700Bold,
+} from '@expo-google-fonts/dm-sans';
+import {
+  SpaceGrotesk_400Regular,
+  SpaceGrotesk_500Medium,
+  SpaceGrotesk_600SemiBold,
+  SpaceGrotesk_700Bold,
+} from '@expo-google-fonts/space-grotesk';
 import { AppProvider, useApp } from '@/context/AppContext';
+import { BootSplashWindow } from '@/components/BootSplashWindow';
 import { CreateActionSheet } from '@/components/CreateActionSheet';
 import { AdminBroadcastModal } from '@/components/AdminBroadcastModal';
 import { DocumentPreviewModal } from '@/components/DocumentPreviewModal';
@@ -39,33 +51,27 @@ function RootShell() {
   const {
     themeMode,
     tokens,
+    fonts,
     authReady,
     isAuthenticated,
     session,
     shouldShowUpdateScreen,
+    pendingApkUpdate,
   } = useApp();
   const segments = useSegments();
   const isAdminRoute = segments[0] === 'admin';
+  const [minBootSplashDone, setMinBootSplashDone] = useState(false);
 
   useEffect(() => {
-    if (!authReady) return;
-    const firstSegment = segments[0];
-    const onAuthRoute =
-      firstSegment === 'login' || firstSegment === 'register';
+    const timer = setTimeout(() => {
+      setMinBootSplashDone(true);
+    }, 950);
+    return () => clearTimeout(timer);
+  }, []);
 
-    if (shouldShowUpdateScreen && firstSegment !== 'app-update') {
-      router.push('/app-update');
-    } else if (
-      !session &&
-      !isAuthenticated &&
-      !onAuthRoute &&
-      firstSegment !== 'app-update'
-    ) {
-      router.replace('/login');
-    } else if ((session || isAuthenticated) && onAuthRoute) {
-      router.replace('/(tabs)');
-    }
-  }, [authReady, isAuthenticated, session, segments, shouldShowUpdateScreen]);
+  const showBootSplash = !authReady || !minBootSplashDone;
+  const isSignedIn = Boolean(session || isAuthenticated);
+  const hasMandatoryUpdate = Boolean(pendingApkUpdate || shouldShowUpdateScreen);
 
   return (
     <View
@@ -99,17 +105,35 @@ function RootShell() {
         }}
       >
         <Stack screenOptions={{ headerShown: false }}>
-          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen name="login" options={{ headerShown: false }} />
-          <Stack.Screen name="register" options={{ headerShown: false }} />
-          <Stack.Screen name="admin" options={{ headerShown: false }} />
-          <Stack.Screen name="attendance" options={{ headerShown: false }} />
-          <Stack.Screen name="room-chat" options={{ headerShown: false }} />
-          <Stack.Screen name="theme-customizer" options={{ headerShown: false }} />
-          <Stack.Screen
-            name="app-update"
-            options={{ headerShown: false, gestureEnabled: false }}
-          />
+          <Stack.Protected
+            guard={isSignedIn && !hasMandatoryUpdate}
+            redirectTo={hasMandatoryUpdate ? '/app-update' : '/login'}
+          >
+            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            <Stack.Screen name="admin" options={{ headerShown: false }} />
+            <Stack.Screen name="attendance" options={{ headerShown: false }} />
+            <Stack.Screen name="room-chat" options={{ headerShown: false }} />
+            <Stack.Screen name="theme-customizer" options={{ headerShown: false }} />
+            <Stack.Screen name="font-customizer" options={{ headerShown: false }} />
+          </Stack.Protected>
+
+          <Stack.Protected
+            guard={!isSignedIn && !hasMandatoryUpdate}
+            redirectTo={hasMandatoryUpdate ? '/app-update' : '/(tabs)'}
+          >
+            <Stack.Screen name="login" options={{ headerShown: false }} />
+            <Stack.Screen name="register" options={{ headerShown: false }} />
+          </Stack.Protected>
+
+          <Stack.Protected
+            guard={hasMandatoryUpdate}
+            redirectTo={isSignedIn ? '/(tabs)' : '/login'}
+          >
+            <Stack.Screen
+              name="app-update"
+              options={{ headerShown: false, gestureEnabled: false }}
+            />
+          </Stack.Protected>
         </Stack>
         <CreateActionSheet />
         <DocumentPreviewModal />
@@ -119,6 +143,9 @@ function RootShell() {
         <ReliabilityPermissionModal />
         <StatusPopupModal />
         <ToastBanner />
+        {showBootSplash ? (
+          <BootSplashWindow fontFamily={fonts.bodyMedium} />
+        ) : null}
       </View>
     </View>
   );
@@ -207,6 +234,14 @@ export default function RootLayout() {
     Montserrat_500Medium,
     Montserrat_600SemiBold,
     Montserrat_700Bold,
+    DMSans_400Regular,
+    DMSans_500Medium,
+    DMSans_600SemiBold,
+    DMSans_700Bold,
+    SpaceGrotesk_400Regular,
+    SpaceGrotesk_500Medium,
+    SpaceGrotesk_600SemiBold,
+    SpaceGrotesk_700Bold,
   });
   const [fontWaitExpired, setFontWaitExpired] = useState(false);
 

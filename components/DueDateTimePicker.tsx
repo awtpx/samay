@@ -9,7 +9,6 @@ import {
   Plus,
 } from 'lucide-react-native';
 import { useApp } from '@/context/AppContext';
-import { fonts } from '@/theme/tokens';
 import { triggerSelectionHaptic } from '@/utils/haptics';
 import { formatRemainingDetailed } from '@/utils/time';
 
@@ -47,7 +46,7 @@ export function DueDateTimePicker({
   onChangeMs,
   label = 'Due Date & Time (Calendar)',
 }: DueDateTimePickerProps) {
-  const { tokens } = useApp();
+  const { fonts, tokens } = useApp();
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {

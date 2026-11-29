@@ -5,7 +5,6 @@ import { BlurView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CalendarClock, FolderOpen, Plus, UserCheck, Users } from 'lucide-react-native';
 import { useApp } from '@/context/AppContext';
-import { fonts } from '@/theme/tokens';
 import { triggerSelectionHaptic } from '@/utils/haptics';
 
 type TabBarProps = Parameters<
@@ -18,7 +17,7 @@ function FloatingTabBar({
   emitter,
   navigateToTab,
 }: TabBarProps) {
-  const { themeMode, tokens, openCreateSheet, canPublish } = useApp();
+  const { fonts, themeMode, tokens, openCreateSheet, canPublish } = useApp();
   const insets = useSafeAreaInsets();
   const bottomPad = Math.max(insets.bottom, 10);
 

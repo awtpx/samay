@@ -15,10 +15,9 @@ import {
   isDirectApkDownloadUrl,
   isInAppApkInstallerSupported,
 } from '@/lib/apkUpdater';
-import { fonts } from '@/theme/tokens';
 
 export function PatchUpdateModal() {
-  const { activePatchUpdate } = useApp();
+  const { fonts, activePatchUpdate } = useApp();
 
   if (
     !activePatchUpdate ||
@@ -33,6 +32,7 @@ export function PatchUpdateModal() {
 
 function PatchUpdateModalBody() {
   const {
+    fonts,
     tokens,
     installedAppVersion,
     activePatchUpdate,
@@ -244,24 +244,6 @@ function PatchUpdateModalBody() {
                 </Text>
               </View>
             </View>
-
-            {!downloading && (
-              <Pressable
-                onPress={() => dismissPatchUpdate(true)}
-                accessibilityLabel="Dismiss APK update modal"
-                style={({ pressed }) => ({
-                  width: 30,
-                  height: 30,
-                  borderRadius: 9,
-                  backgroundColor: tokens.chipFill,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  opacity: pressed ? 0.75 : 1,
-                })}
-              >
-                <X size={16} color={tokens.inkMuted} />
-              </Pressable>
-            )}
           </View>
 
           <View
@@ -430,38 +412,12 @@ function PatchUpdateModalBody() {
           <View style={{ flexDirection: 'row', gap: 10 }}>
             <Pressable
               disabled={downloading}
-              onPress={() => dismissPatchUpdate(true)}
-              style={({ pressed }) => ({
-                flex: 0.8,
-                height: 44,
-                borderRadius: 12,
-                backgroundColor: tokens.chipFill,
-                borderWidth: 1,
-                borderColor: tokens.chipBorder,
-                alignItems: 'center',
-                justifyContent: 'center',
-                opacity: downloading ? 0.45 : pressed ? 0.85 : 1,
-              })}
-            >
-              <Text
-                style={{
-                  fontFamily: fonts.bodyBold,
-                  fontSize: 13,
-                  color: tokens.inkSecondary,
-                }}
-              >
-                Later
-              </Text>
-            </Pressable>
-
-            <Pressable
-              disabled={downloading}
               onPress={() => {
                 void handleDownloadAndInstall();
               }}
               style={({ pressed }) => ({
-                flex: 1.5,
-                height: 44,
+                flex: 1,
+                height: 46,
                 borderRadius: 12,
                 backgroundColor: tokens.accent,
                 flexDirection: 'row',

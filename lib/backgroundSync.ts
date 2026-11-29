@@ -27,6 +27,7 @@ import { filterActiveDeadlines } from '@/utils/time';
 import { ReminderPrefs } from '@/lib/network';
 import {
   cacheReminderPrefs,
+  cancelMorningDigestAlerts,
   deriveRemotePushDedupeKey,
   markAlertKeyDelivered,
   mergeWithDeviceSoundPrefs,
@@ -34,7 +35,6 @@ import {
   sendAppUpdatePhoneAlert,
   sendBatchedAssetUploadAlert,
   sendImmediatePhoneAlert,
-  syncMorningDigestAlert,
   syncUpcomingDeadlineAlerts,
 } from '@/lib/notifications';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
@@ -315,13 +315,7 @@ export async function runBackgroundDeadlineSync(options?: {
       courseAlerts,
       headless: true,
     });
-    await syncMorningDigestAlert({
-      deadlines: loadedDeadlines,
-      assets: loadedAssets,
-      reminderPrefs,
-      courseAlerts,
-      headless: true,
-    });
+    await cancelMorningDigestAlerts();
 
     await Promise.all([
       persistBackgroundSyncSnapshot({

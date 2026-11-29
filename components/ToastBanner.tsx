@@ -3,10 +3,9 @@ import { Platform, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AlertTriangle, CheckCircle2, X } from 'lucide-react-native';
 import { useApp } from '@/context/AppContext';
-import { fonts } from '@/theme/tokens';
 
 export function ToastBanner() {
-  const { tokens, activeToast, dismissToast } = useApp();
+  const { fonts, tokens, activeToast, dismissToast } = useApp();
   const insets = useSafeAreaInsets();
 
   if (!activeToast) return null;
@@ -22,12 +21,13 @@ export function ToastBanner() {
         position: 'absolute',
         left: 16,
         right: 16,
-        bottom: Math.max(insets.bottom, 12) + 74,
+        top: Math.max(insets.top, 12) + 54,
         alignItems: 'center',
         zIndex: 90,
       }}
     >
       <View
+        pointerEvents="box-none"
         style={{
           width: '100%',
           maxWidth: Platform.OS === 'web' ? 398 : 420,

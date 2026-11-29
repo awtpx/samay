@@ -25,7 +25,6 @@ import { AppHeader } from '@/components/AppHeader';
 import { RoomMember, UserRole } from '@/constants/mockData';
 import { useApp } from '@/context/AppContext';
 import { isDeviceOnline } from '@/lib/network';
-import { fonts } from '@/theme/tokens';
 import { triggerSelectionHaptic } from '@/utils/haptics';
 
 type RoleFilter = 'all' | 'online' | 'cr_faculty' | 'student';
@@ -101,7 +100,7 @@ const MemberCard = memo(function MemberCard({
   fallbackRoomName?: string;
   fallbackRoomCode?: string;
 }) {
-  const { tokens } = useApp();
+  const { fonts, tokens } = useApp();
   const isAdminMember = member.role === 'admin';
   const isCrMember = member.role === 'cr_faculty';
   const initials = getInitials(member.fullName);
@@ -326,6 +325,7 @@ const MemberCard = memo(function MemberCard({
 
 export default function MembersScreen() {
   const {
+    fonts,
     tokens,
     role,
     isAuthenticated,

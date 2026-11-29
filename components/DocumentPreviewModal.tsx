@@ -35,7 +35,6 @@ import {
   getCachedAssetRecord,
   OfflineAssetRecord,
 } from '@/lib/offlineAssets';
-import { fonts } from '@/theme/tokens';
 import { triggerSelectionHaptic } from '@/utils/haptics';
 
 function sanitizeRemoteHttpUrl(rawUrl: string): string | null {
@@ -54,6 +53,7 @@ function sanitizeRemoteHttpUrl(rawUrl: string): string | null {
 
 export function DocumentPreviewModal() {
   const {
+    fonts,
     tokens,
     previewAsset,
     closePreviewAsset,

@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+
 export type ThemeMode = 'light' | 'dark';
 
 /**
@@ -192,14 +194,338 @@ export const themes: Record<ThemeMode, AppThemeTokens> = {
   dark: darkTheme,
 };
 
-export const fonts = {
-  displayMedium: 'Montserrat_500Medium',
-  displaySemiBold: 'Montserrat_500Medium',
-  displayBold: 'Montserrat_600SemiBold',
-  bodyRegular: 'Montserrat_400Regular',
-  bodyMedium: 'Montserrat_500Medium',
-  bodyBold: 'Montserrat_600SemiBold',
-} as const;
+export type AppFontPresetId =
+  | 'default'
+  | 'dm_sans'
+  | 'space_grotesk'
+  | 'arial'
+  | 'sf_pro'
+  | 'sf_pro_display'
+  | 'times_roman'
+  | 'georgia';
+
+export interface AppFontSet {
+  displayMedium: string;
+  displaySemiBold: string;
+  displayBold: string;
+  bodyRegular: string;
+  bodyMedium: string;
+  bodyBold: string;
+}
+
+export interface FontPresetMeta {
+  id: AppFontPresetId;
+  label: string;
+  subtitle: string;
+  sampleText: string;
+  fonts: AppFontSet;
+}
+
+export const FONT_PRESETS: FontPresetMeta[] = [
+  {
+    id: 'default',
+    label: 'Samay Default',
+    subtitle: 'Montserrat • Clean geometric default',
+    sampleText: 'Deadlines, lectures, and notes stay crisp.',
+    fonts: {
+      displayMedium: 'Montserrat_500Medium',
+      displaySemiBold: 'Montserrat_500Medium',
+      displayBold: 'Montserrat_600SemiBold',
+      bodyRegular: 'Montserrat_400Regular',
+      bodyMedium: 'Montserrat_500Medium',
+      bodyBold: 'Montserrat_600SemiBold',
+    },
+  },
+  {
+    id: 'dm_sans',
+    label: 'DM Sans',
+    subtitle: 'Modern low-contrast academic sans',
+    sampleText: 'Fast, legible cards with friendly geometry.',
+    fonts: {
+      displayMedium: 'DMSans_500Medium',
+      displaySemiBold: 'DMSans_600SemiBold',
+      displayBold: 'DMSans_700Bold',
+      bodyRegular: 'DMSans_400Regular',
+      bodyMedium: 'DMSans_500Medium',
+      bodyBold: 'DMSans_700Bold',
+    },
+  },
+  {
+    id: 'space_grotesk',
+    label: 'Space Grotesk',
+    subtitle: 'Sharp technical display sans',
+    sampleText: 'Engineered headings with distinctive character.',
+    fonts: {
+      displayMedium: 'SpaceGrotesk_500Medium',
+      displaySemiBold: 'SpaceGrotesk_600SemiBold',
+      displayBold: 'SpaceGrotesk_700Bold',
+      bodyRegular: 'SpaceGrotesk_400Regular',
+      bodyMedium: 'SpaceGrotesk_500Medium',
+      bodyBold: 'SpaceGrotesk_700Bold',
+    },
+  },
+  {
+    id: 'arial',
+    label: 'Arial',
+    subtitle: 'Classic neutral sans-serif',
+    sampleText: 'Familiar, high-clarity everyday workspace type.',
+    fonts: {
+      displayMedium:
+        Platform.select({
+          web: 'Arial, Helvetica, sans-serif',
+          ios: 'Arial-BoldMT',
+          android: 'sans-serif-medium',
+          default: 'sans-serif',
+        }) ?? 'sans-serif',
+      displaySemiBold:
+        Platform.select({
+          web: 'Arial, Helvetica, sans-serif',
+          ios: 'Arial-BoldMT',
+          android: 'sans-serif-medium',
+          default: 'sans-serif',
+        }) ?? 'sans-serif',
+      displayBold:
+        Platform.select({
+          web: 'Arial, Helvetica, sans-serif',
+          ios: 'Arial-BoldMT',
+          android: 'sans-serif-medium',
+          default: 'sans-serif',
+        }) ?? 'sans-serif',
+      bodyRegular:
+        Platform.select({
+          web: 'Arial, Helvetica, sans-serif',
+          ios: 'Arial',
+          android: 'sans-serif',
+          default: 'sans-serif',
+        }) ?? 'sans-serif',
+      bodyMedium:
+        Platform.select({
+          web: 'Arial, Helvetica, sans-serif',
+          ios: 'Arial',
+          android: 'sans-serif-medium',
+          default: 'sans-serif',
+        }) ?? 'sans-serif',
+      bodyBold:
+        Platform.select({
+          web: 'Arial, Helvetica, sans-serif',
+          ios: 'Arial-BoldMT',
+          android: 'sans-serif-medium',
+          default: 'sans-serif',
+        }) ?? 'sans-serif',
+    },
+  },
+  {
+    id: 'sf_pro',
+    label: 'Apple SF Pro',
+    subtitle: 'Crisp Apple system UI typography',
+    sampleText: 'Refined system clarity for long reading sessions.',
+    fonts: {
+      displayMedium:
+        Platform.select({
+          web: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif',
+          ios: 'System',
+          android: 'sans-serif-medium',
+          default: 'sans-serif',
+        }) ?? 'sans-serif',
+      displaySemiBold:
+        Platform.select({
+          web: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif',
+          ios: 'System',
+          android: 'sans-serif-medium',
+          default: 'sans-serif',
+        }) ?? 'sans-serif',
+      displayBold:
+        Platform.select({
+          web: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif',
+          ios: 'System',
+          android: 'sans-serif-medium',
+          default: 'sans-serif',
+        }) ?? 'sans-serif',
+      bodyRegular:
+        Platform.select({
+          web: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif',
+          ios: 'System',
+          android: 'sans-serif',
+          default: 'sans-serif',
+        }) ?? 'sans-serif',
+      bodyMedium:
+        Platform.select({
+          web: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif',
+          ios: 'System',
+          android: 'sans-serif-medium',
+          default: 'sans-serif',
+        }) ?? 'sans-serif',
+      bodyBold:
+        Platform.select({
+          web: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif',
+          ios: 'System',
+          android: 'sans-serif-medium',
+          default: 'sans-serif',
+        }) ?? 'sans-serif',
+    },
+  },
+  {
+    id: 'sf_pro_display',
+    label: 'SF Pro Display',
+    subtitle: 'Tight, high-impact display headlines',
+    sampleText: 'Bold visual hierarchy built for dashboards.',
+    fonts: {
+      displayMedium:
+        Platform.select({
+          web: '"SF Pro Display", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif',
+          ios: 'System',
+          android: 'sans-serif-medium',
+          default: 'sans-serif',
+        }) ?? 'sans-serif',
+      displaySemiBold:
+        Platform.select({
+          web: '"SF Pro Display", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif',
+          ios: 'System',
+          android: 'sans-serif-medium',
+          default: 'sans-serif',
+        }) ?? 'sans-serif',
+      displayBold:
+        Platform.select({
+          web: '"SF Pro Display", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif',
+          ios: 'System',
+          android: 'sans-serif-medium',
+          default: 'sans-serif',
+        }) ?? 'sans-serif',
+      bodyRegular:
+        Platform.select({
+          web: '"SF Pro Display", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif',
+          ios: 'System',
+          android: 'sans-serif',
+          default: 'sans-serif',
+        }) ?? 'sans-serif',
+      bodyMedium:
+        Platform.select({
+          web: '"SF Pro Display", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif',
+          ios: 'System',
+          android: 'sans-serif-medium',
+          default: 'sans-serif',
+        }) ?? 'sans-serif',
+      bodyBold:
+        Platform.select({
+          web: '"SF Pro Display", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif',
+          ios: 'System',
+          android: 'sans-serif-medium',
+          default: 'sans-serif',
+        }) ?? 'sans-serif',
+    },
+  },
+  {
+    id: 'times_roman',
+    label: 'Times New Roman',
+    subtitle: 'Traditional academic editorial serif',
+    sampleText: 'Formal scholarly legibility for course notices.',
+    fonts: {
+      displayMedium:
+        Platform.select({
+          web: '"Times New Roman", Times, serif',
+          ios: 'Times New Roman',
+          android: 'serif',
+          default: 'serif',
+        }) ?? 'serif',
+      displaySemiBold:
+        Platform.select({
+          web: '"Times New Roman", Times, serif',
+          ios: 'TimesNewRomanPS-BoldMT',
+          android: 'serif',
+          default: 'serif',
+        }) ?? 'serif',
+      displayBold:
+        Platform.select({
+          web: '"Times New Roman", Times, serif',
+          ios: 'TimesNewRomanPS-BoldMT',
+          android: 'serif',
+          default: 'serif',
+        }) ?? 'serif',
+      bodyRegular:
+        Platform.select({
+          web: '"Times New Roman", Times, serif',
+          ios: 'Times New Roman',
+          android: 'serif',
+          default: 'serif',
+        }) ?? 'serif',
+      bodyMedium:
+        Platform.select({
+          web: '"Times New Roman", Times, serif',
+          ios: 'Times New Roman',
+          android: 'serif',
+          default: 'serif',
+        }) ?? 'serif',
+      bodyBold:
+        Platform.select({
+          web: '"Times New Roman", Times, serif',
+          ios: 'TimesNewRomanPS-BoldMT',
+          android: 'serif',
+          default: 'serif',
+        }) ?? 'serif',
+    },
+  },
+  {
+    id: 'georgia',
+    label: 'Georgia',
+    subtitle: 'Warm bookish screen-optimized serif',
+    sampleText: 'Comfortable editorial rhythm across dark and light.',
+    fonts: {
+      displayMedium:
+        Platform.select({
+          web: 'Georgia, "Times New Roman", serif',
+          ios: 'Georgia',
+          android: 'serif',
+          default: 'serif',
+        }) ?? 'serif',
+      displaySemiBold:
+        Platform.select({
+          web: 'Georgia, "Times New Roman", serif',
+          ios: 'Georgia-Bold',
+          android: 'serif',
+          default: 'serif',
+        }) ?? 'serif',
+      displayBold:
+        Platform.select({
+          web: 'Georgia, "Times New Roman", serif',
+          ios: 'Georgia-Bold',
+          android: 'serif',
+          default: 'serif',
+        }) ?? 'serif',
+      bodyRegular:
+        Platform.select({
+          web: 'Georgia, "Times New Roman", serif',
+          ios: 'Georgia',
+          android: 'serif',
+          default: 'serif',
+        }) ?? 'serif',
+      bodyMedium:
+        Platform.select({
+          web: 'Georgia, "Times New Roman", serif',
+          ios: 'Georgia',
+          android: 'serif',
+          default: 'serif',
+        }) ?? 'serif',
+      bodyBold:
+        Platform.select({
+          web: 'Georgia, "Times New Roman", serif',
+          ios: 'Georgia-Bold',
+          android: 'serif',
+          default: 'serif',
+        }) ?? 'serif',
+    },
+  },
+];
+
+export function isValidFontPresetId(raw: unknown): raw is AppFontPresetId {
+  return FONT_PRESETS.some((p) => p.id === raw);
+}
+
+export function getFontSet(preset: AppFontPresetId = 'default'): AppFontSet {
+  const found = FONT_PRESETS.find((p) => p.id === preset);
+  return found ? found.fonts : FONT_PRESETS[0].fonts;
+}
+
+export const fonts: AppFontSet = FONT_PRESETS[0].fonts;
 
 export interface CustomThemePalette {
   primary?: string;

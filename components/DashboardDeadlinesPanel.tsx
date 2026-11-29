@@ -18,7 +18,6 @@ import {
 import { DueDateTimePicker } from '@/components/DueDateTimePicker';
 import { DeadlineItem } from '@/constants/mockData';
 import { useApp } from '@/context/AppContext';
-import { fonts } from '@/theme/tokens';
 import { triggerSelectionHaptic } from '@/utils/haptics';
 import { formatDueTimestamp } from '@/utils/time';
 
@@ -46,6 +45,7 @@ export function DashboardDeadlinesPanel({
   onFeedback,
 }: DashboardDeadlinesPanelProps) {
   const {
+    fonts,
     tokens,
     rooms,
     subjects,

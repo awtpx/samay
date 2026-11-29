@@ -16,8 +16,6 @@ import {
   BookOpenCheck,
   ChevronRight,
   Clock,
-  Cloud,
-  CloudOff,
   HardDriveDownload,
   KeyRound,
   LogOut,
@@ -25,7 +23,7 @@ import {
   Palette,
   RefreshCw,
   Sparkles,
-  Sunrise,
+  Type,
   Volume2,
 } from 'lucide-react-native';
 import { NOTIFICATION_SOUND_OPTIONS } from '@/lib/network';
@@ -36,11 +34,13 @@ import {
 } from '@/components/ClockTimePickerModal';
 import { useApp } from '@/context/AppContext';
 import { previewNotificationSound } from '@/lib/notifications';
-import { fonts } from '@/theme/tokens';
+import { FONT_PRESETS } from '@/theme/tokens';
 
 export default function ProfileScreen() {
   const {
     tokens,
+    fonts,
+    fontPreset,
     role,
     deadlines,
     assets,
@@ -51,8 +51,6 @@ export default function ProfileScreen() {
     reminderPrefs,
     toggleReminderPref,
     updateReminderPrefs,
-    sendMorningBriefingPreview,
-    focusMinutes,
     installedAppVersion,
     installedOtaPatchLabel,
     pendingApkUpdate,
@@ -64,19 +62,16 @@ export default function ProfileScreen() {
     checkForOtaPatch,
     openReliabilityPrompt,
     refreshReliabilityStatus,
-    isAuthenticated,
-    session,
     profile,
     rooms,
     roomMembers,
-    syncStatus,
-    syncMessage,
     signOut,
-    refreshRemoteData,
     showErrorPopup,
   } = useApp();
 
   const completedDeadlines = deadlines.filter((d) => d.completed).length;
+  const activeFontMeta =
+    FONT_PRESETS.find((item) => item.id === fontPreset) ?? FONT_PRESETS[0];
   const totalAssetMb = assets.reduce((sum, a) => sum + a.sizeMb, 0);
   const allCoursesEnabled =
     subjects.length > 0 &&
@@ -86,20 +81,11 @@ export default function ProfileScreen() {
     { label: '11 PM – 7 AM', start: '23:00', end: '07:00' },
     { label: '12 AM – 7 AM', start: '00:00', end: '07:00' },
   ];
-  const DIGEST_PRESETS = [
-    { label: '7:00 AM', hhmm: '07:00' },
-    { label: '7:30 AM', hhmm: '07:30' },
-    { label: '8:00 AM', hhmm: '08:00' },
-    { label: '9:00 AM', hhmm: '09:00' },
-  ];
   const [timePickerTarget, setTimePickerTarget] = useState<
-    'quietStart' | 'quietEnd' | 'digest' | null
+    'quietStart' | 'quietEnd' | null
   >(null);
   const isAdmin = role === 'admin';
   const isCrFaculty = role === 'cr_faculty';
-  const isOfflineCacheMode =
-    syncStatus === 'error' &&
-    Boolean(syncMessage?.toLowerCase().includes('offline'));
 
   const myRoom = profile.roomId
     ? rooms.find((r) => r.id === profile.roomId) ?? null
@@ -148,7 +134,7 @@ export default function ProfileScreen() {
       <ScrollView
         contentContainerStyle={{
           padding: 16,
-          paddingBottom: 112,
+          paddingBottom: 128,
           gap: 14,
         }}
         showsVerticalScrollIndicator={false}
@@ -198,176 +184,6 @@ export default function ProfileScreen() {
             <ChevronRight size={18} color={tokens.heroText} />
           </Pressable>
         )}
-
-        {/* Compact Cloud Sync & Account Bar */}
-        <View
-          style={{
-            backgroundColor: tokens.surface,
-            borderRadius: 16,
-            borderWidth: 1,
-            borderColor:
-              isOfflineCacheMode
-                ? tokens.status.dueSoon.border
-                : syncStatus === 'error'
-                ? tokens.status.urgent.border
-                : tokens.surfaceBorder,
-            paddingHorizontal: 14,
-            paddingVertical: 12,
-          }}
-        >
-          <View
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 10,
-            }}
-          >
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
-              <View
-                style={{
-                  width: 32,
-                  height: 32,
-                  borderRadius: 10,
-                  backgroundColor:
-                    syncStatus === 'synced'
-                      ? tokens.status.completed.bg
-                      : isOfflineCacheMode
-                      ? tokens.status.dueSoon.bg
-                      : syncStatus === 'error'
-                      ? tokens.status.urgent.bg
-                      : tokens.accentSoft,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                {session && !isOfflineCacheMode ? (
-                  <Cloud
-                    size={16}
-                    color={
-                      syncStatus === 'error'
-                        ? tokens.status.urgent.text
-                        : syncStatus === 'synced'
-                        ? tokens.status.completed.text
-                        : tokens.accent
-                    }
-                  />
-                ) : (
-                  <CloudOff
-                    size={16}
-                    color={
-                      isOfflineCacheMode
-                        ? tokens.status.dueSoon.text
-                        : tokens.accent
-                    }
-                  />
-                )}
-              </View>
-
-              <View style={{ flex: 1 }}>
-                <Text
-                  style={{
-                    fontFamily: fonts.bodyBold,
-                    fontSize: 13.5,
-                    color: tokens.inkPrimary,
-                  }}
-                >
-                  {syncStatus === 'synced'
-                    ? 'Cloud Synced'
-                    : syncStatus === 'syncing'
-                    ? 'Syncing...'
-                    : isOfflineCacheMode
-                    ? 'Offline Cache Active'
-                    : syncStatus === 'error'
-                    ? 'Sync Error'
-                    : session
-                    ? 'Connected'
-                    : 'Offline'}
-                </Text>
-                {syncStatus === 'error' && syncMessage ? (
-                  <Text
-                    numberOfLines={1}
-                    style={{
-                      fontFamily: fonts.bodyRegular,
-                      fontSize: 11,
-                      color: isOfflineCacheMode
-                        ? tokens.status.dueSoon.text
-                        : tokens.status.urgent.text,
-                    }}
-                  >
-                    {syncMessage}
-                  </Text>
-                ) : null}
-              </View>
-            </View>
-
-            {session || isAuthenticated ? (
-              <View style={{ flexDirection: 'row', gap: 6 }}>
-                <Pressable
-                  onPress={refreshRemoteData}
-                  accessibilityRole="button"
-                  accessibilityLabel="Refresh cloud sync"
-                  style={{
-                    width: 34,
-                    height: 34,
-                    borderRadius: 10,
-                    backgroundColor: tokens.chipFill,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <RefreshCw size={15} color={tokens.inkPrimary} />
-                </Pressable>
-                <Pressable
-                  onPress={async () => {
-                    await signOut();
-                    router.replace('/login');
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel="Sign out"
-                  style={{
-                    width: 34,
-                    height: 34,
-                    borderRadius: 10,
-                    backgroundColor: tokens.status.urgent.bg,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <LogOut size={15} color={tokens.status.urgent.text} />
-                </Pressable>
-              </View>
-            ) : (
-              <Pressable
-                onPress={async () => {
-                  await signOut();
-                  router.replace('/login');
-                }}
-                style={({ pressed }) => ({
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 5,
-                  backgroundColor: tokens.status.urgent.bg,
-                  paddingHorizontal: 12,
-                  paddingVertical: 8,
-                  borderRadius: 10,
-                  opacity: pressed ? 0.85 : 1,
-                })}
-              >
-                <LogOut size={14} color={tokens.status.urgent.text} />
-                <Text
-                  style={{
-                    fontFamily: fonts.bodyBold,
-                    fontSize: 12,
-                    color: tokens.status.urgent.text,
-                  }}
-                >
-                  Sign Out
-                </Text>
-              </Pressable>
-            )}
-          </View>
-        </View>
 
         {/* Student Identity Card */}
         <View
@@ -533,35 +349,6 @@ export default function ProfileScreen() {
                 Assets
               </Text>
             </View>
-
-            <View
-              style={{
-                flex: 1,
-                backgroundColor: tokens.accentSoft,
-                borderRadius: 12,
-                padding: 10,
-                gap: 2,
-              }}
-            >
-              <Text
-                style={{
-                  fontFamily: fonts.bodyBold,
-                  fontSize: 16,
-                  color: tokens.accentText,
-                }}
-              >
-                {focusMinutes}m
-              </Text>
-              <Text
-                style={{
-                  fontFamily: fonts.bodyMedium,
-                  fontSize: 11,
-                  color: tokens.accentText,
-                }}
-              >
-                Focus Time
-              </Text>
-            </View>
           </View>
         </View>
 
@@ -632,6 +419,66 @@ export default function ProfileScreen() {
             />
             <ChevronRight size={17} color={tokens.inkMuted} />
           </View>
+        </Pressable>
+
+        {/* App Font Customization Entry */}
+        <Pressable
+          testID="open-font-customizer"
+          onPress={() => router.push('/font-customizer' as never)}
+          accessibilityRole="button"
+          accessibilityLabel="Customize app font style"
+          style={({ pressed }) => ({
+            backgroundColor: tokens.surface,
+            borderRadius: 16,
+            borderWidth: 1,
+            borderColor: tokens.surfaceBorder,
+            paddingHorizontal: 14,
+            paddingVertical: 12,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            opacity: pressed ? 0.88 : 1,
+          })}
+        >
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
+            <View
+              style={{
+                width: 36,
+                height: 36,
+                borderRadius: 11,
+                backgroundColor: tokens.accentSoft,
+                borderWidth: 1,
+                borderColor: tokens.accentBorder,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Type size={17} color={tokens.accentText} strokeWidth={2.1} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text
+                style={{
+                  fontFamily: fonts.bodyBold,
+                  fontSize: 14,
+                  color: tokens.inkPrimary,
+                }}
+              >
+                Font Style
+              </Text>
+              <Text
+                numberOfLines={1}
+                style={{
+                  fontFamily: fonts.bodyRegular,
+                  fontSize: 11.5,
+                  color: tokens.inkMuted,
+                }}
+              >
+                {activeFontMeta.label}
+              </Text>
+            </View>
+          </View>
+          <ChevronRight size={17} color={tokens.inkMuted} />
         </Pressable>
 
         {/* Reminders & Updates */}
@@ -907,153 +754,6 @@ export default function ProfileScreen() {
                     </Text>
                   </Pressable>
                 </View>
-              </View>
-            ) : null}
-          </View>
-
-          <View style={{ height: 1, backgroundColor: tokens.divider }} />
-
-          {/* Morning Briefing (Daily Digest) */}
-          <View style={{ gap: 8 }}>
-            <View
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                paddingVertical: 2,
-              }}
-            >
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
-                <Sunrise size={15} color={tokens.status.dueSoon.text} />
-                <View style={{ flex: 1 }}>
-                  <Text
-                    style={{
-                      fontFamily: fonts.bodyMedium,
-                      fontSize: 13.5,
-                      color: tokens.inkPrimary,
-                    }}
-                  >
-                    Morning Briefing
-                  </Text>
-                  <Text
-                    style={{
-                      fontFamily: fonts.bodyRegular,
-                      fontSize: 11,
-                      color: tokens.inkMuted,
-                    }}
-                  >
-                    Daily summary at {formatHHMM12h(reminderPrefs.morningDigestTime, '8:00 AM')}
-                  </Text>
-                </View>
-              </View>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Pressable
-                  onPress={() => {
-                    void sendMorningBriefingPreview();
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel="Preview morning briefing"
-                  style={({ pressed }) => ({
-                    paddingHorizontal: 9,
-                    paddingVertical: 5,
-                    borderRadius: 8,
-                    backgroundColor: tokens.chipFill,
-                    borderWidth: 1,
-                    borderColor: tokens.chipBorder,
-                    opacity: pressed ? 0.78 : 1,
-                  })}
-                >
-                  <Text
-                    style={{
-                      fontFamily: fonts.bodyBold,
-                      fontSize: 10.5,
-                      color: tokens.inkPrimary,
-                    }}
-                  >
-                    Preview
-                  </Text>
-                </Pressable>
-                <Switch
-                  value={reminderPrefs.morningDigestEnabled !== false}
-                  onValueChange={() => toggleReminderPref('morningDigestEnabled')}
-                  trackColor={{ false: tokens.chipFill, true: tokens.accentText }}
-                  thumbColor="#FFFFFF"
-                />
-              </View>
-            </View>
-
-            {reminderPrefs.morningDigestEnabled !== false ? (
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                {DIGEST_PRESETS.map((preset) => {
-                  const active = reminderPrefs.morningDigestTime === preset.hhmm;
-                  return (
-                    <Pressable
-                      key={preset.hhmm}
-                      onPress={() =>
-                        updateReminderPrefs({ morningDigestTime: preset.hhmm })
-                      }
-                      accessibilityRole="button"
-                      style={{
-                        paddingHorizontal: 10,
-                        paddingVertical: 5,
-                        borderRadius: 999,
-                        backgroundColor: active ? tokens.accentSoft : tokens.chipFill,
-                        borderWidth: 1,
-                        borderColor: active ? tokens.accentBorder : tokens.chipBorder,
-                      }}
-                    >
-                      <Text
-                        style={{
-                          fontFamily: active ? fonts.bodyBold : fonts.bodyMedium,
-                          fontSize: 11,
-                          color: active ? tokens.accentText : tokens.inkSecondary,
-                        }}
-                      >
-                        {preset.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-                <Pressable
-                  onPress={() => setTimePickerTarget('digest')}
-                  accessibilityRole="button"
-                  accessibilityLabel="Choose custom morning briefing time"
-                  style={({ pressed }) => ({
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: 4,
-                    paddingHorizontal: 10,
-                    paddingVertical: 5,
-                    borderRadius: 999,
-                    backgroundColor: !DIGEST_PRESETS.some(
-                      (p) => p.hhmm === reminderPrefs.morningDigestTime
-                    )
-                      ? tokens.accentSoft
-                      : tokens.chipFill,
-                    borderWidth: 1,
-                    borderColor: !DIGEST_PRESETS.some(
-                      (p) => p.hhmm === reminderPrefs.morningDigestTime
-                    )
-                      ? tokens.accentBorder
-                      : tokens.chipBorder,
-                    opacity: pressed ? 0.78 : 1,
-                  })}
-                >
-                  <Clock size={11} color={tokens.accentText} />
-                  <Text
-                    style={{
-                      fontFamily: fonts.bodyBold,
-                      fontSize: 11,
-                      color: tokens.accentText,
-                    }}
-                  >
-                    {DIGEST_PRESETS.some(
-                      (p) => p.hhmm === reminderPrefs.morningDigestTime
-                    )
-                      ? 'Custom'
-                      : formatHHMM12h(reminderPrefs.morningDigestTime, '8:00 AM')}
-                  </Text>
-                </Pressable>
               </View>
             ) : null}
           </View>
@@ -1642,6 +1342,38 @@ export default function ProfileScreen() {
             );
           })}
         </View>
+        <Pressable
+          testID="profile-sign-out-button"
+          onPress={async () => {
+            await signOut();
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="Sign out"
+          style={({ pressed }) => ({
+            backgroundColor: tokens.status.urgent.bg,
+            borderRadius: 16,
+            borderWidth: 1,
+            borderColor: tokens.status.urgent.border,
+            paddingHorizontal: 16,
+            paddingVertical: 13,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 8,
+            opacity: pressed ? 0.85 : 1,
+          })}
+        >
+          <LogOut size={16} color={tokens.status.urgent.text} />
+          <Text
+            style={{
+              fontFamily: fonts.bodyBold,
+              fontSize: 14,
+              color: tokens.status.urgent.text,
+            }}
+          >
+            Sign Out
+          </Text>
+        </Pressable>
       </ScrollView>
 
       <ClockTimePickerModal
@@ -1649,23 +1381,17 @@ export default function ProfileScreen() {
         title={
           timePickerTarget === 'quietStart'
             ? 'Quiet Hours Start'
-            : timePickerTarget === 'quietEnd'
-            ? 'Quiet Hours End'
-            : 'Morning Briefing Time'
+            : 'Quiet Hours End'
         }
         subtitle={
           timePickerTarget === 'quietStart'
             ? 'Silence non-urgent alerts starting at'
-            : timePickerTarget === 'quietEnd'
-            ? 'Resume normal notifications at'
-            : 'Receive your daily deadline & file digest at'
+            : 'Resume normal notifications at'
         }
         valueHHMM={
           timePickerTarget === 'quietStart'
             ? reminderPrefs.quietHoursStart
-            : timePickerTarget === 'quietEnd'
-            ? reminderPrefs.quietHoursEnd
-            : reminderPrefs.morningDigestTime
+            : reminderPrefs.quietHoursEnd
         }
         presets={
           timePickerTarget === 'quietStart'
@@ -1675,14 +1401,12 @@ export default function ProfileScreen() {
                 { label: '11:00 PM', hhmm: '23:00' },
                 { label: '12:00 AM', hhmm: '00:00' },
               ]
-            : timePickerTarget === 'quietEnd'
-            ? [
+            : [
                 { label: '6:00 AM', hhmm: '06:00' },
                 { label: '6:30 AM', hhmm: '06:30' },
                 { label: '7:00 AM', hhmm: '07:00' },
                 { label: '8:00 AM', hhmm: '08:00' },
               ]
-            : DIGEST_PRESETS
         }
         onClose={() => setTimePickerTarget(null)}
         onSave={(nextHHMM) => {
@@ -1690,8 +1414,6 @@ export default function ProfileScreen() {
             updateReminderPrefs({ quietHoursStart: nextHHMM });
           } else if (timePickerTarget === 'quietEnd') {
             updateReminderPrefs({ quietHoursEnd: nextHHMM });
-          } else if (timePickerTarget === 'digest') {
-            updateReminderPrefs({ morningDigestTime: nextHHMM });
           }
           setTimePickerTarget(null);
         }}

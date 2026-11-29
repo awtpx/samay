@@ -13,7 +13,6 @@ import {
   OVERALL_ELIGIBILITY_THRESHOLD,
   SUBJECT_ELIGIBILITY_THRESHOLD,
 } from '@/lib/attendance';
-import { fonts } from '@/theme/tokens';
 import { triggerSelectionHaptic } from '@/utils/haptics';
 
 interface AttendanceHeroCardProps {
@@ -51,7 +50,7 @@ export function AttendanceHeroCard({
   onSyncPress,
   onResetSimulation,
 }: AttendanceHeroCardProps) {
-  const { tokens } = useApp();
+  const { fonts, tokens } = useApp();
 
   const size = 92;
   const strokeWidth = 9;

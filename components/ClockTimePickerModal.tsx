@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import { Modal, Pressable, Text, View } from 'react-native';
 import { Clock, Minus, Plus, X } from 'lucide-react-native';
 import { useApp } from '@/context/AppContext';
-import { fonts } from '@/theme/tokens';
 import { triggerSelectionHaptic } from '@/utils/haptics';
 
 interface TimePreset {
@@ -65,7 +64,7 @@ export function ClockTimePickerModal({
   onClose,
   onSave,
 }: ClockTimePickerModalProps) {
-  const { tokens } = useApp();
+  const { fonts, tokens } = useApp();
   const [hour24, setHour24] = useState(() => parseToParts(valueHHMM).hour24);
   const [minute, setMinute] = useState(() => parseToParts(valueHHMM).minute);
 

@@ -35,7 +35,6 @@ import {
   SubjectName,
 } from '@/constants/mockData';
 import { useApp } from '@/context/AppContext';
-import { fonts } from '@/theme/tokens';
 import { triggerSelectionHaptic } from '@/utils/haptics';
 
 const AssetCard = memo(function AssetCard({
@@ -47,7 +46,7 @@ const AssetCard = memo(function AssetCard({
   onOpen: () => void;
   onDelete?: () => void;
 }) {
-  const { tokens } = useApp();
+  const { fonts, tokens } = useApp();
 
   const FileIcon =
     asset.fileType === 'ZIP'
@@ -289,6 +288,7 @@ const AssetCard = memo(function AssetCard({
 
 export default function AssetsScreen() {
   const {
+    fonts,
     tokens,
     role,
     profile,

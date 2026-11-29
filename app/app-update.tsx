@@ -21,8 +21,8 @@ import {
   Sparkles,
 } from 'lucide-react-native';
 import { OtaUpdateStage, useApp } from '@/context/AppContext';
+import { SamayLogo } from '@/components/SamayLogo';
 import { CartoonUpdateBuddy } from '@/components/StudyIllustrations';
-import { fonts } from '@/theme/tokens';
 import { triggerSelectionHaptic } from '@/utils/haptics';
 import { safeGoBack } from '@/utils/navigation';
 
@@ -42,6 +42,7 @@ function getStepIndex(stage: OtaUpdateStage): number {
 
 export default function AppUpdateProgressScreen() {
   const {
+    fonts,
     tokens,
     installedAppVersion,
     installedAppDisplayVersion,
@@ -75,12 +76,15 @@ export default function AppUpdateProgressScreen() {
       otaStage === 'downloading' ||
       otaStage === 'installing' ||
       isApplying);
-  const isLockedLiveUpdate =
+  const isTransferActive =
     !isOtaPreviewMode &&
     !apkNeedsPermission &&
     (otaStage === 'downloading' ||
       otaStage === 'installing' ||
       otaStage === 'applying');
+  const isLockedLiveUpdate =
+    !isOtaPreviewMode &&
+    Boolean(isTransferActive || pendingApkUpdate);
 
   useEffect(() => {
     if (!isLockedLiveUpdate) return;
@@ -232,15 +236,18 @@ export default function AppUpdateProgressScreen() {
           </Pressable>
         )}
 
-        <Text
-          style={{
-            fontFamily: fonts.displayBold,
-            fontSize: 15.5,
-            color: tokens.inkPrimary,
-          }}
-        >
-          App Update
-        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <SamayLogo size={24} />
+          <Text
+            style={{
+              fontFamily: fonts.displayBold,
+              fontSize: 15.5,
+              color: tokens.inkPrimary,
+            }}
+          >
+            App Update
+          </Text>
+        </View>
 
         <View
           style={{
@@ -667,30 +674,32 @@ export default function AppUpdateProgressScreen() {
           ) : isError ? (
             <View style={{ gap: 10 }}>
               <View style={{ flexDirection: 'row', gap: 10 }}>
-                <Pressable
-                  onPress={handleCloseToApp}
-                  style={({ pressed }) => ({
-                    flex: 1,
-                    minHeight: 46,
-                    borderRadius: 12,
-                    backgroundColor: tokens.chipFill,
-                    borderWidth: 1,
-                    borderColor: tokens.chipBorder,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    opacity: pressed ? 0.8 : 1,
-                  })}
-                >
-                  <Text
-                    style={{
-                      fontFamily: fonts.bodyBold,
-                      fontSize: 12.5,
-                      color: tokens.inkSecondary,
-                    }}
+                {!isLockedLiveUpdate ? (
+                  <Pressable
+                    onPress={handleCloseToApp}
+                    style={({ pressed }) => ({
+                      flex: 1,
+                      minHeight: 46,
+                      borderRadius: 12,
+                      backgroundColor: tokens.chipFill,
+                      borderWidth: 1,
+                      borderColor: tokens.chipBorder,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      opacity: pressed ? 0.8 : 1,
+                    })}
                   >
-                    Continue to App
-                  </Text>
-                </Pressable>
+                    <Text
+                      style={{
+                        fontFamily: fonts.bodyBold,
+                        fontSize: 12.5,
+                        color: tokens.inkSecondary,
+                      }}
+                    >
+                      Continue to App
+                    </Text>
+                  </Pressable>
+                ) : null}
                 <Pressable
                   onPress={() => {
                     if (apkUpdateTarget) {
@@ -754,7 +763,7 @@ export default function AppUpdateProgressScreen() {
                 </Pressable>
               ) : null}
             </View>
-          ) : isLockedLiveUpdate ? (
+          ) : isTransferActive ? (
             <View
               style={{
                 minHeight: 46,
@@ -785,40 +794,97 @@ export default function AppUpdateProgressScreen() {
               </Text>
             </View>
           ) : isWorking ? (
-            <Pressable
-              onPress={handleCloseToApp}
-              style={({ pressed }) => ({
-                minHeight: 44,
-                borderRadius: 12,
-                backgroundColor: tokens.chipFill,
-                borderWidth: 1,
-                borderColor: tokens.chipBorder,
-                alignItems: 'center',
-                justifyContent: 'center',
-                opacity: pressed ? 0.8 : 1,
-              })}
-            >
-              <Text
-                style={{
-                  fontFamily: fonts.bodyBold,
-                  fontSize: 12,
-                  color: tokens.inkSecondary,
-                }}
+            isLockedLiveUpdate ? null : (
+              <Pressable
+                onPress={handleCloseToApp}
+                style={({ pressed }) => ({
+                  minHeight: 44,
+                  borderRadius: 12,
+                  backgroundColor: tokens.chipFill,
+                  borderWidth: 1,
+                  borderColor: tokens.chipBorder,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  opacity: pressed ? 0.8 : 1,
+                })}
               >
-                Close Preview
-              </Text>
-            </Pressable>
+                <Text
+                  style={{
+                    fontFamily: fonts.bodyBold,
+                    fontSize: 12,
+                    color: tokens.inkSecondary,
+                  }}
+                >
+                  Close Preview
+                </Text>
+              </Pressable>
+            )
           ) : (
             <View style={{ gap: 10 }}>
               {pendingApkUpdate ? (
+                <>
+                  <Pressable
+                    onPress={() => {
+                      void startApkUpdateInstall(pendingApkUpdate);
+                    }}
+                    style={({ pressed }) => ({
+                      minHeight: 46,
+                      borderRadius: 12,
+                      backgroundColor: tokens.accent,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      opacity: pressed ? 0.86 : 1,
+                    })}
+                  >
+                    <Text
+                      style={{
+                        fontFamily: fonts.bodyBold,
+                        fontSize: 13,
+                        color: tokens.accentInk,
+                      }}
+                    >
+                      Install APK {pendingApkUpdate.versionLabel}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => {
+                      void Linking.openURL(pendingApkUpdate.downloadUrl.trim());
+                    }}
+                    style={({ pressed }) => ({
+                      minHeight: 44,
+                      borderRadius: 12,
+                      backgroundColor: tokens.chipFill,
+                      borderWidth: 1,
+                      borderColor: tokens.chipBorder,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 7,
+                      opacity: pressed ? 0.85 : 1,
+                    })}
+                  >
+                    <ExternalLink size={15} color={tokens.inkSecondary} />
+                    <Text
+                      style={{
+                        fontFamily: fonts.bodyBold,
+                        fontSize: 12.5,
+                        color: tokens.inkSecondary,
+                      }}
+                    >
+                      Download APK in Browser
+                    </Text>
+                  </Pressable>
+                </>
+              ) : null}
+              {!isLockedLiveUpdate ? (
                 <Pressable
-                  onPress={() => {
-                    void startApkUpdateInstall(pendingApkUpdate);
-                  }}
+                  onPress={handleCloseToApp}
                   style={({ pressed }) => ({
                     minHeight: 46,
                     borderRadius: 12,
-                    backgroundColor: tokens.accent,
+                    backgroundColor: pendingApkUpdate ? tokens.chipFill : tokens.accent,
+                    borderWidth: pendingApkUpdate ? 1 : 0,
+                    borderColor: tokens.chipBorder,
                     alignItems: 'center',
                     justifyContent: 'center',
                     opacity: pressed ? 0.86 : 1,
@@ -828,36 +894,13 @@ export default function AppUpdateProgressScreen() {
                     style={{
                       fontFamily: fonts.bodyBold,
                       fontSize: 13,
-                      color: tokens.accentInk,
+                      color: pendingApkUpdate ? tokens.inkSecondary : tokens.accentInk,
                     }}
                   >
-                    Install APK {pendingApkUpdate.versionLabel}
+                    Back to App
                   </Text>
                 </Pressable>
               ) : null}
-              <Pressable
-                onPress={handleCloseToApp}
-                style={({ pressed }) => ({
-                  minHeight: 46,
-                  borderRadius: 12,
-                  backgroundColor: pendingApkUpdate ? tokens.chipFill : tokens.accent,
-                  borderWidth: pendingApkUpdate ? 1 : 0,
-                  borderColor: tokens.chipBorder,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  opacity: pressed ? 0.86 : 1,
-                })}
-              >
-                <Text
-                  style={{
-                    fontFamily: fonts.bodyBold,
-                    fontSize: 13,
-                    color: pendingApkUpdate ? tokens.inkSecondary : tokens.accentInk,
-                  }}
-                >
-                  Back to App
-                </Text>
-              </Pressable>
             </View>
           )}
         </View>

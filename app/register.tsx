@@ -22,6 +22,7 @@ import {
   User,
 } from 'lucide-react-native';
 import { AtomBackground } from '@/components/AtomBackground';
+import { NetworkStatusDot } from '@/components/NetworkStatusDot';
 import { ClassRoom } from '@/constants/mockData';
 import { useApp } from '@/context/AppContext';
 import { triggerSelectionHaptic } from '@/utils/haptics';
@@ -39,6 +40,9 @@ export default function RegisterScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [focusedField, setFocusedField] = useState<
+    'room' | 'name' | 'roll' | 'email' | 'password' | null
+  >(null);
 
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -133,30 +137,32 @@ export default function RegisterScreen() {
           keyboardShouldPersistTaps="always"
           showsVerticalScrollIndicator={false}
         >
-        {/* Back Header */}
-        <Pressable
-          onPress={() => safeGoBack('/login')}
-          accessibilityRole="button"
-          accessibilityLabel="Back to Sign In"
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 6,
-            alignSelf: 'flex-start',
-            paddingVertical: 4,
-          }}
-        >
-          <ArrowLeft size={18} color={tokens.inkPrimary} />
-          <Text
+        {/* Back Header + Network Dot */}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <NetworkStatusDot size={8} />
+          <Pressable
+            onPress={() => safeGoBack('/login')}
+            accessibilityRole="button"
+            accessibilityLabel="Back to Sign In"
             style={{
-              fontFamily: fonts.bodyBold,
-              fontSize: 13.5,
-              color: tokens.inkPrimary,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 6,
+              paddingVertical: 4,
             }}
           >
-            Back to Sign In
-          </Text>
-        </Pressable>
+            <ArrowLeft size={18} color={tokens.inkPrimary} />
+            <Text
+              style={{
+                fontFamily: fonts.bodyBold,
+                fontSize: 13.5,
+                color: tokens.inkPrimary,
+              }}
+            >
+              Back to Sign In
+            </Text>
+          </Pressable>
+        </View>
 
         <Text
           style={{
@@ -229,7 +235,7 @@ export default function RegisterScreen() {
         <View
           style={{
             backgroundColor: tokens.surface,
-            borderRadius: 18,
+            borderRadius: 12,
             borderWidth: 1,
             borderColor: verifiedRoom
               ? tokens.status.completed.border
@@ -255,9 +261,9 @@ export default function RegisterScreen() {
                 flexDirection: 'row',
                 alignItems: 'center',
                 backgroundColor: tokens.inputFill,
-                borderRadius: 12,
+                borderRadius: 10,
                 borderWidth: 1,
-                borderColor: tokens.surfaceBorder,
+                borderColor: focusedField === 'room' ? tokens.inkPrimary : tokens.surfaceBorder,
                 paddingHorizontal: 12,
                 height: 44,
                 gap: 8,
@@ -270,11 +276,14 @@ export default function RegisterScreen() {
                   setRoomCode(text);
                   if (verifiedRoom) setVerifiedRoom(null);
                 }}
+                onFocus={() => setFocusedField('room')}
+                onBlur={() => setFocusedField((prev) => (prev === 'room' ? null : prev))}
                 autoCapitalize="characters"
                 placeholder="e.g. CSE-SEM3-2026"
                 placeholderTextColor={tokens.inkMuted}
                 style={{
                   flex: 1,
+                  minWidth: 0,
                   fontFamily: fonts.bodyBold,
                   fontSize: 13.5,
                   color: tokens.inkPrimary,
@@ -288,23 +297,23 @@ export default function RegisterScreen() {
               style={({ pressed }) => ({
                 paddingHorizontal: 16,
                 height: 44,
-                borderRadius: 12,
+                borderRadius: 10,
                 backgroundColor: verifiedRoom
                   ? tokens.status.completed.text
-                  : tokens.accent,
+                  : tokens.inkPrimary,
                 alignItems: 'center',
                 justifyContent: 'center',
                 opacity: verifyingRoom || pressed ? 0.85 : 1,
               })}
             >
               {verifyingRoom ? (
-                <ActivityIndicator color={tokens.accentInk} size="small" />
+                <ActivityIndicator color={tokens.canvas} size="small" />
               ) : (
                 <Text
                   style={{
                     fontFamily: fonts.bodyBold,
                     fontSize: 13,
-                    color: tokens.accentInk,
+                    color: verifiedRoom ? '#FFFFFF' : tokens.canvas,
                   }}
                 >
                   {verifiedRoom ? 'Verified' : 'Verify'}
@@ -322,7 +331,7 @@ export default function RegisterScreen() {
                 backgroundColor: tokens.status.completed.bg,
                 paddingHorizontal: 10,
                 paddingVertical: 7,
-                borderRadius: 10,
+                borderRadius: 8,
               }}
             >
               <CheckCircle2
@@ -346,7 +355,7 @@ export default function RegisterScreen() {
         <View
           style={{
             backgroundColor: tokens.surface,
-            borderRadius: 18,
+            borderRadius: 12,
             borderWidth: 1,
             borderColor: tokens.surfaceBorder,
             padding: 16,
@@ -380,9 +389,9 @@ export default function RegisterScreen() {
                 flexDirection: 'row',
                 alignItems: 'center',
                 backgroundColor: tokens.inputFill,
-                borderRadius: 12,
+                borderRadius: 10,
                 borderWidth: 1,
-                borderColor: tokens.surfaceBorder,
+                borderColor: focusedField === 'name' ? tokens.inkPrimary : tokens.surfaceBorder,
                 paddingHorizontal: 12,
                 height: 44,
                 gap: 8,
@@ -392,6 +401,8 @@ export default function RegisterScreen() {
               <TextInput
                 value={fullName}
                 onChangeText={(text) => setFullName(text.toUpperCase())}
+                onFocus={() => setFocusedField('name')}
+                onBlur={() => setFocusedField((prev) => (prev === 'name' ? null : prev))}
                 autoCapitalize="characters"
                 placeholder="ADHUVAID P S"
                 placeholderTextColor={tokens.inkMuted}
@@ -418,14 +429,16 @@ export default function RegisterScreen() {
             <TextInput
               value={rollNumber}
               onChangeText={setRollNumber}
+              onFocus={() => setFocusedField('roll')}
+              onBlur={() => setFocusedField((prev) => (prev === 'roll' ? null : prev))}
               autoCapitalize="characters"
               placeholder="e.g. 23CSE1042"
               placeholderTextColor={tokens.inkMuted}
               style={{
                 backgroundColor: tokens.inputFill,
-                borderRadius: 12,
+                borderRadius: 10,
                 borderWidth: 1,
-                borderColor: tokens.surfaceBorder,
+                borderColor: focusedField === 'roll' ? tokens.inkPrimary : tokens.surfaceBorder,
                 paddingHorizontal: 12,
                 height: 44,
                 fontFamily: fonts.bodyMedium,
@@ -450,9 +463,9 @@ export default function RegisterScreen() {
                 flexDirection: 'row',
                 alignItems: 'center',
                 backgroundColor: tokens.inputFill,
-                borderRadius: 12,
+                borderRadius: 10,
                 borderWidth: 1,
-                borderColor: tokens.surfaceBorder,
+                borderColor: focusedField === 'email' ? tokens.inkPrimary : tokens.surfaceBorder,
                 paddingHorizontal: 12,
                 height: 44,
                 gap: 8,
@@ -462,6 +475,8 @@ export default function RegisterScreen() {
               <TextInput
                 value={email}
                 onChangeText={setEmail}
+                onFocus={() => setFocusedField('email')}
+                onBlur={() => setFocusedField((prev) => (prev === 'email' ? null : prev))}
                 autoCapitalize="none"
                 keyboardType="email-address"
                 placeholder="example@university.in"
@@ -491,9 +506,9 @@ export default function RegisterScreen() {
                 flexDirection: 'row',
                 alignItems: 'center',
                 backgroundColor: tokens.inputFill,
-                borderRadius: 12,
+                borderRadius: 10,
                 borderWidth: 1,
-                borderColor: tokens.surfaceBorder,
+                borderColor: focusedField === 'password' ? tokens.inkPrimary : tokens.surfaceBorder,
                 paddingHorizontal: 12,
                 height: 44,
                 gap: 8,
@@ -503,6 +518,8 @@ export default function RegisterScreen() {
               <TextInput
                 value={password}
                 onChangeText={setPassword}
+                onFocus={() => setFocusedField('password')}
+                onBlur={() => setFocusedField((prev) => (prev === 'password' ? null : prev))}
                 secureTextEntry={!showPassword}
                 placeholder="Minimum 6 characters"
                 placeholderTextColor={tokens.inkMuted}
@@ -535,24 +552,22 @@ export default function RegisterScreen() {
             disabled={loading || !verifiedRoom}
             style={({ pressed }) => ({
               marginTop: 4,
-              height: 48,
-              borderRadius: 14,
-              backgroundColor: tokens.accent,
-              borderWidth: 1,
-              borderColor: tokens.accentBorder,
+              height: 46,
+              borderRadius: 10,
+              backgroundColor: tokens.inkPrimary,
               alignItems: 'center',
               justifyContent: 'center',
               opacity: loading || !verifiedRoom || pressed ? 0.75 : 1,
             })}
           >
             {loading ? (
-              <ActivityIndicator color={tokens.accentInk} />
+              <ActivityIndicator color={tokens.canvas} />
             ) : (
               <Text
                 style={{
                   fontFamily: fonts.bodyBold,
                   fontSize: 14.5,
-                  color: tokens.accentInk,
+                  color: tokens.canvas,
                 }}
               >
                 Create Account

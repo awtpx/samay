@@ -44,7 +44,7 @@ function FloatingTabBar({
       }
     };
 
-    const color = isFocused ? tokens.accentText : tokens.inkMuted;
+    const color = isFocused ? tokens.inkPrimary : tokens.inkMuted;
     const IconComponent =
       route.name === 'index'
         ? CalendarClock
@@ -64,22 +64,24 @@ function FloatingTabBar({
           flex: 1,
           alignItems: 'center',
           justifyContent: 'center',
-          paddingVertical: 6,
-          opacity: pressed ? 0.75 : 1,
+          paddingVertical: 5,
+          opacity: pressed ? 0.72 : 1,
         })}
       >
         <View
           style={{
-            paddingHorizontal: 12,
-            paddingVertical: 4,
-            borderRadius: 999,
-            backgroundColor: isFocused ? tokens.accentSoft : 'transparent',
+            paddingHorizontal: 10,
+            paddingVertical: 3,
+            borderRadius: 8,
+            backgroundColor: isFocused ? tokens.chipFill : 'transparent',
+            alignItems: 'center',
+            justifyContent: 'center',
           }}
         >
           <IconComponent
-            size={20}
+            size={19}
             color={color}
-            strokeWidth={isFocused ? 2.3 : 1.9}
+            strokeWidth={isFocused ? 2.15 : 1.65}
           />
         </View>
         <Text
@@ -105,23 +107,24 @@ function FloatingTabBar({
     <View
       style={{
         position: 'absolute',
-        left: 0,
-        right: 0,
-        bottom: 0,
+        left: 14,
+        right: 14,
+        bottom: bottomPad,
       }}
       pointerEvents="box-none"
     >
       <View
         style={{
-          borderTopWidth: 1,
-          borderTopColor: tokens.tabBarBorder,
-          overflow: 'visible',
+          borderWidth: 1,
+          borderColor: tokens.tabBarBorder,
+          borderRadius: 18,
+          overflow: 'hidden',
         }}
       >
-        {/* Frosted Blur Backdrop (iOS native blur, crisp solid translucent fallback on Android/Web) */}
+        {/* Frosted Blur Backdrop */}
         {Platform.OS === 'ios' ? (
           <BlurView
-            intensity={75}
+            intensity={65}
             tint={themeMode === 'dark' ? 'dark' : 'light'}
             style={StyleSheet.absoluteFill}
           />
@@ -131,7 +134,7 @@ function FloatingTabBar({
             StyleSheet.absoluteFill,
             {
               backgroundColor: tokens.tabBarBg,
-              opacity: Platform.OS === 'ios' ? 0.85 : 0.96,
+              opacity: Platform.OS === 'ios' ? 0.78 : 0.94,
             },
           ]}
         />
@@ -140,9 +143,8 @@ function FloatingTabBar({
           style={{
             flexDirection: 'row',
             alignItems: 'center',
-            paddingHorizontal: 6,
-            paddingTop: 6,
-            paddingBottom: bottomPad,
+            paddingHorizontal: 8,
+            paddingVertical: 6,
           }}
         >
           {renderTabButton(
@@ -152,9 +154,9 @@ function FloatingTabBar({
             state.routes.findIndex((r) => r.name === 'assets')
           )}
 
-          {/* Raised Primary Action (+) Button (Admin or CR / Faculty only) */}
+          {/* Compact Inline Action (+) Button (Admin or CR / Faculty only) */}
           {canPublish && (
-            <View style={{ alignItems: 'center', justifyContent: 'center', width: 64 }}>
+            <View style={{ alignItems: 'center', justifyContent: 'center', width: 50 }}>
               <Pressable
                 onPress={() =>
                   openCreateSheet(activeRouteName === 'assets' ? 'asset' : 'deadline')
@@ -162,38 +164,17 @@ function FloatingTabBar({
                 accessibilityRole="button"
                 accessibilityLabel="Create deadline or upload asset"
                 style={({ pressed }) => ({
-                  width: 52,
-                  height: 52,
-                  borderRadius: 26,
-                  marginTop: -24,
-                  backgroundColor: tokens.accent,
+                  width: 36,
+                  height: 36,
+                  borderRadius: 10,
+                  backgroundColor: tokens.inkPrimary,
                   alignItems: 'center',
                   justifyContent: 'center',
-                  borderWidth: 3,
-                  borderColor: tokens.canvas,
-                  shadowColor: tokens.accent,
-                  shadowOpacity: 0.38,
-                  shadowRadius: 10,
-                  shadowOffset: { width: 0, height: 5 },
-                  elevation: 8,
-                  transform: [{ scale: pressed ? 0.94 : 1 }],
+                  transform: [{ scale: pressed ? 0.93 : 1 }],
                 })}
               >
-                <Plus size={25} color={tokens.accentInk} strokeWidth={2.6} />
+                <Plus size={18} color={tokens.canvas} strokeWidth={2.3} />
               </Pressable>
-              <Text
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.85}
-                style={{
-                  fontFamily: fonts.bodyBold,
-                  fontSize: 10,
-                  color: tokens.accentText,
-                  marginTop: 2,
-                }}
-              >
-                Post
-              </Text>
             </View>
           )}
 

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Animated, Platform, View } from 'react-native';
-import { useApp } from '@/context/AppContext';
+import { Animated, AppState, Platform, View } from 'react-native';
+import { useNetworkStatus } from '@/context/AppContext';
 
 export interface NetworkStatusDotProps {
   /** Dot diameter in pixels (default 9). */
@@ -13,7 +13,7 @@ export interface NetworkStatusDotProps {
  * - Offline: blinking red dot (#EF4444)
  */
 export function NetworkStatusDot({ size = 9 }: NetworkStatusDotProps) {
-  const { isOnline } = useApp();
+  const isOnline = useNetworkStatus();
   const [pulseOpacity] = useState(() => new Animated.Value(1));
 
   useEffect(() => {
@@ -23,22 +23,43 @@ export function NetworkStatusDot({ size = 9 }: NetworkStatusDotProps) {
       return;
     }
 
-    const anim = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulseOpacity, {
-          toValue: 0.18,
-          duration: 550,
-          useNativeDriver: Platform.OS !== 'web',
-        }),
-        Animated.timing(pulseOpacity, {
-          toValue: 1,
-          duration: 550,
-          useNativeDriver: Platform.OS !== 'web',
-        }),
-      ])
-    );
-    anim.start();
-    return () => anim.stop();
+    let anim: Animated.CompositeAnimation | null = null;
+    const startBlink = () => {
+      if (Platform.OS !== 'web' && AppState.currentState !== 'active') return;
+      anim?.stop();
+      anim = Animated.loop(
+        Animated.sequence([
+          Animated.timing(pulseOpacity, {
+            toValue: 0.18,
+            duration: 550,
+            useNativeDriver: Platform.OS !== 'web',
+          }),
+          Animated.timing(pulseOpacity, {
+            toValue: 1,
+            duration: 550,
+            useNativeDriver: Platform.OS !== 'web',
+          }),
+        ])
+      );
+      anim.start();
+    };
+
+    startBlink();
+    const sub =
+      Platform.OS !== 'web'
+        ? AppState.addEventListener('change', (state) => {
+            if (state === 'active') {
+              startBlink();
+            } else {
+              anim?.stop();
+            }
+          })
+        : null;
+
+    return () => {
+      anim?.stop();
+      sub?.remove();
+    };
   }, [isOnline, pulseOpacity]);
 
   const radius = size / 2;
@@ -65,11 +86,6 @@ export function NetworkStatusDot({ size = 9 }: NetworkStatusDotProps) {
             height: size,
             borderRadius: radius,
             backgroundColor: '#22C55E',
-            shadowColor: '#22C55E',
-            shadowOpacity: 0.95,
-            shadowRadius: 6,
-            shadowOffset: { width: 0, height: 0 },
-            elevation: 4,
             ...(Platform.OS === 'web'
               ? ({ boxShadow: '0 0 8px 2px rgba(34, 197, 94, 0.85)' } as object)
               : null),
@@ -100,11 +116,6 @@ export function NetworkStatusDot({ size = 9 }: NetworkStatusDotProps) {
           height: size,
           borderRadius: radius,
           backgroundColor: '#EF4444',
-          shadowColor: '#EF4444',
-          shadowOpacity: 0.9,
-          shadowRadius: 6,
-          shadowOffset: { width: 0, height: 0 },
-          elevation: 4,
           ...(Platform.OS === 'web'
             ? ({ boxShadow: '0 0 8px 2px rgba(239, 68, 68, 0.8)' } as object)
             : null),

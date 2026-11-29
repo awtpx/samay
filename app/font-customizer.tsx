@@ -5,7 +5,7 @@ import { router } from 'expo-router';
 import { ArrowLeft, Check, RotateCcw, Sparkles, Type } from 'lucide-react-native';
 import { SamayLogo } from '@/components/SamayLogo';
 import { useApp } from '@/context/AppContext';
-import { AppFontPresetId, FONT_PRESETS } from '@/theme/tokens';
+import { AppFontPresetId, FONT_PRESETS, TABULAR_NUMS } from '@/theme/tokens';
 import { triggerSelectionHaptic } from '@/utils/haptics';
 import { safeGoBack } from '@/utils/navigation';
 
@@ -67,11 +67,13 @@ export default function FontCustomizerScreen() {
         </Pressable>
 
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <Type size={16} color={tokens.accentText} />
+          <Type size={16} color={tokens.inkPrimary} strokeWidth={1.85} />
           <Text
             style={{
               fontFamily: fonts.displayBold,
-              fontSize: 16,
+              fontSize: 17,
+              lineHeight: 22,
+              letterSpacing: -0.35,
               color: tokens.inkPrimary,
             }}
           >
@@ -116,9 +118,9 @@ export default function FontCustomizerScreen() {
           testID="font-live-preview"
           style={{
             backgroundColor: tokens.surface,
-            borderRadius: 20,
-            borderWidth: 1.5,
-            borderColor: tokens.accentBorder,
+            borderRadius: 12,
+            borderWidth: 1,
+            borderColor: tokens.surfaceBorder,
             padding: 16,
             gap: 10,
           }}
@@ -132,31 +134,55 @@ export default function FontCustomizerScreen() {
             }}
           >
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <SamayLogo size={26} />
+              <SamayLogo size={24} />
               <View
                 style={{
                   flexDirection: 'row',
                   alignItems: 'center',
                   gap: 5,
-                  paddingHorizontal: 9,
+                  paddingHorizontal: 8,
                   paddingVertical: 4,
                   borderRadius: 999,
-                  backgroundColor: tokens.accentSoft,
+                  backgroundColor: tokens.chipFill,
                   borderWidth: 1,
-                  borderColor: tokens.accentBorder,
+                  borderColor: tokens.chipBorder,
                 }}
               >
                 <Sparkles size={11} color={tokens.accentText} />
                 <Text
                   style={{
-                    fontFamily: fonts.bodyBold,
+                    fontFamily: fonts.monoMedium,
                     fontSize: 10,
-                    color: tokens.accentText,
+                    lineHeight: 14,
+                    letterSpacing: 0.7,
+                    color: tokens.inkSecondary,
                   }}
                 >
                   ACTIVE FONT • {activeMeta.label.toUpperCase()}
                 </Text>
               </View>
+            </View>
+            <View
+              style={{
+                paddingHorizontal: 8,
+                paddingVertical: 3,
+                borderRadius: 6,
+                backgroundColor: tokens.status.dueSoon.bg,
+                borderWidth: 1,
+                borderColor: tokens.status.dueSoon.border,
+              }}
+            >
+              <Text
+                style={{
+                  fontFamily: fonts.monoMedium,
+                  fontSize: 10.5,
+                  lineHeight: 14,
+                  color: tokens.status.dueSoon.text,
+                  ...TABULAR_NUMS,
+                }}
+              >
+                02d 14h
+              </Text>
             </View>
           </View>
 
@@ -164,6 +190,8 @@ export default function FontCustomizerScreen() {
             style={{
               fontFamily: fonts.displayBold,
               fontSize: 20,
+              lineHeight: 26,
+              letterSpacing: -0.5,
               color: tokens.inkPrimary,
             }}
           >
@@ -172,8 +200,9 @@ export default function FontCustomizerScreen() {
           <Text
             style={{
               fontFamily: fonts.bodyRegular,
-              fontSize: 13.5,
-              lineHeight: 20,
+              fontSize: 14,
+              lineHeight: 21,
+              letterSpacing: -0.1,
               color: tokens.inkBody,
             }}
           >
@@ -184,10 +213,11 @@ export default function FontCustomizerScreen() {
         <Text
           style={{
             fontFamily: fonts.bodyBold,
-            fontSize: 12,
-            letterSpacing: 0.4,
+            fontSize: 11,
+            lineHeight: 14,
+            letterSpacing: 0.8,
             color: tokens.inkMuted,
-            marginTop: 2,
+            marginTop: 4,
           }}
         >
           SELECT FONT STYLE
@@ -205,9 +235,9 @@ export default function FontCustomizerScreen() {
               accessibilityState={{ selected: isSelected }}
               style={({ pressed }) => ({
                 backgroundColor: tokens.surface,
-                borderRadius: 16,
-                borderWidth: isSelected ? 1.5 : 1,
-                borderColor: isSelected ? tokens.accent : tokens.surfaceBorder,
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: isSelected ? tokens.inkPrimary : tokens.surfaceBorder,
                 paddingHorizontal: 14,
                 paddingVertical: 13,
                 gap: 6,
@@ -228,6 +258,8 @@ export default function FontCustomizerScreen() {
                       style={{
                         fontFamily: preset.fonts.displayBold,
                         fontSize: 16,
+                        lineHeight: 22,
+                        letterSpacing: -0.3,
                         color: tokens.inkPrimary,
                       }}
                     >
@@ -238,7 +270,7 @@ export default function FontCustomizerScreen() {
                         style={{
                           paddingHorizontal: 7,
                           paddingVertical: 2,
-                          borderRadius: 999,
+                          borderRadius: 6,
                           backgroundColor: tokens.chipFill,
                           borderWidth: 1,
                           borderColor: tokens.chipBorder,
@@ -246,9 +278,10 @@ export default function FontCustomizerScreen() {
                       >
                         <Text
                           style={{
-                            fontFamily: preset.fonts.bodyBold,
+                            fontFamily: preset.fonts.monoMedium,
                             fontSize: 9.5,
-                            color: tokens.inkMuted,
+                            lineHeight: 13,
+                            color: tokens.inkSecondary,
                           }}
                         >
                           Default
@@ -260,6 +293,7 @@ export default function FontCustomizerScreen() {
                     style={{
                       fontFamily: preset.fonts.bodyRegular,
                       fontSize: 12,
+                      lineHeight: 17,
                       color: tokens.inkSecondary,
                     }}
                   >
@@ -269,18 +303,18 @@ export default function FontCustomizerScreen() {
 
                 <View
                   style={{
-                    width: 26,
-                    height: 26,
-                    borderRadius: 13,
-                    backgroundColor: isSelected ? tokens.accent : tokens.chipFill,
+                    width: 24,
+                    height: 24,
+                    borderRadius: 12,
+                    backgroundColor: isSelected ? tokens.inkPrimary : tokens.chipFill,
                     borderWidth: 1,
-                    borderColor: isSelected ? tokens.accent : tokens.chipBorder,
+                    borderColor: isSelected ? tokens.inkPrimary : tokens.chipBorder,
                     alignItems: 'center',
                     justifyContent: 'center',
                   }}
                 >
                   {isSelected ? (
-                    <Check size={14} color={tokens.accentInk} strokeWidth={2.8} />
+                    <Check size={13} color={tokens.canvas} strokeWidth={2.8} />
                   ) : null}
                 </View>
               </View>
@@ -288,7 +322,9 @@ export default function FontCustomizerScreen() {
               <Text
                 style={{
                   fontFamily: preset.fonts.bodyMedium,
-                  fontSize: 12.5,
+                  fontSize: 13,
+                  lineHeight: 18,
+                  letterSpacing: -0.1,
                   color: tokens.inkMuted,
                 }}
               >
@@ -301,9 +337,9 @@ export default function FontCustomizerScreen() {
         <Pressable
           onPress={() => router.back()}
           style={({ pressed }) => ({
-            height: 46,
-            borderRadius: 12,
-            backgroundColor: tokens.accent,
+            height: 44,
+            borderRadius: 10,
+            backgroundColor: tokens.inkPrimary,
             alignItems: 'center',
             justifyContent: 'center',
             marginTop: 4,
@@ -314,7 +350,7 @@ export default function FontCustomizerScreen() {
             style={{
               fontFamily: fonts.bodyBold,
               fontSize: 14,
-              color: tokens.accentInk,
+              color: tokens.canvas,
             }}
           >
             Done

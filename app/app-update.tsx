@@ -62,14 +62,16 @@ export default function AppUpdateProgressScreen() {
     applyOtaPatchNow,
   } = useApp();
 
-  const isApkFlow = Boolean(apkUpdateTarget);
-  const currentIdx = getStepIndex(otaStage);
+  const isApkFlow = Boolean(apkUpdateTarget || pendingApkUpdate);
   const pct = Math.max(0, Math.min(100, Math.round(otaProgress * 100)));
 
   const isError = otaStage === 'error';
   const isReady = otaStage === 'ready';
   const isApplying = otaStage === 'applying';
   const isUpToDate = otaStage === 'up_to_date';
+  const isPendingApkPrompt =
+    Boolean(pendingApkUpdate) && (otaStage === 'idle' || otaStage === 'up_to_date');
+  const currentIdx = isPendingApkPrompt ? 1 : getStepIndex(otaStage);
   const isWorking =
     !apkNeedsPermission &&
     (otaStage === 'checking' ||
@@ -398,7 +400,9 @@ export default function AppUpdateProgressScreen() {
                         ? 'Installing...'
                         : otaStage === 'downloading'
                           ? 'Downloading...'
-                          : 'Checking...'}
+                          : isApkFlow
+                            ? 'Update Required'
+                            : 'Checking...'}
               </Text>
               <Text
                 style={{
@@ -447,8 +451,14 @@ export default function AppUpdateProgressScreen() {
           >
             {steps.map((step, index) => {
               const done =
-                isReady || isUpToDate || (index < currentIdx && !isError);
-              const active = !isError && !isReady && !isUpToDate && index === currentIdx;
+                isReady ||
+                (isUpToDate && !isPendingApkPrompt) ||
+                (index < currentIdx && !isError);
+              const active =
+                !isError &&
+                !isReady &&
+                !(isUpToDate && !isPendingApkPrompt) &&
+                index === currentIdx;
               const failedHere = isError && index === currentIdx;
 
               return (
@@ -585,29 +595,31 @@ export default function AppUpdateProgressScreen() {
                 </Text>
               </Pressable>
 
-              <Pressable
-                onPress={handleCloseToApp}
-                style={({ pressed }) => ({
-                  minHeight: 42,
-                  borderRadius: 12,
-                  backgroundColor: tokens.chipFill,
-                  borderWidth: 1,
-                  borderColor: tokens.chipBorder,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  opacity: pressed ? 0.8 : 1,
-                })}
-              >
-                <Text
-                  style={{
-                    fontFamily: fonts.bodyBold,
-                    fontSize: 12.5,
-                    color: tokens.inkSecondary,
-                  }}
+              {!isLockedLiveUpdate ? (
+                <Pressable
+                  onPress={handleCloseToApp}
+                  style={({ pressed }) => ({
+                    minHeight: 42,
+                    borderRadius: 10,
+                    backgroundColor: tokens.chipFill,
+                    borderWidth: 1,
+                    borderColor: tokens.chipBorder,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    opacity: pressed ? 0.8 : 1,
+                  })}
                 >
-                  Later
-                </Text>
-              </Pressable>
+                  <Text
+                    style={{
+                      fontFamily: fonts.bodyBold,
+                      fontSize: 12.5,
+                      color: tokens.inkSecondary,
+                    }}
+                  >
+                    Later
+                  </Text>
+                </Pressable>
+              ) : null}
             </View>
           ) : isReady ? (
             <View style={{ gap: 10 }}>
@@ -620,9 +632,9 @@ export default function AppUpdateProgressScreen() {
                   }
                 }}
                 style={({ pressed }) => ({
-                  minHeight: 50,
-                  borderRadius: 14,
-                  backgroundColor: tokens.accent,
+                  minHeight: 48,
+                  borderRadius: 10,
+                  backgroundColor: tokens.inkPrimary,
                   flexDirection: 'row',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -632,44 +644,46 @@ export default function AppUpdateProgressScreen() {
                 })}
               >
                 {isApkFlow ? (
-                  <Download size={17} color={tokens.accentInk} strokeWidth={2.4} />
+                  <Download size={17} color={tokens.canvas} strokeWidth={2.4} />
                 ) : (
-                  <RefreshCw size={17} color={tokens.accentInk} strokeWidth={2.4} />
+                  <RefreshCw size={17} color={tokens.canvas} strokeWidth={2.4} />
                 )}
                 <Text
                   style={{
                     fontFamily: fonts.bodyBold,
                     fontSize: 13.5,
-                    color: tokens.accentInk,
+                    color: tokens.canvas,
                   }}
                 >
                   {isApkFlow ? 'Install APK Now' : 'Apply & Restart'}
                 </Text>
               </Pressable>
 
-              <Pressable
-                onPress={handleCloseToApp}
-                style={({ pressed }) => ({
-                  minHeight: 44,
-                  borderRadius: 12,
-                  backgroundColor: tokens.chipFill,
-                  borderWidth: 1,
-                  borderColor: tokens.chipBorder,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  opacity: pressed ? 0.8 : 1,
-                })}
-              >
-                <Text
-                  style={{
-                    fontFamily: fonts.bodyBold,
-                    fontSize: 12.5,
-                    color: tokens.inkSecondary,
-                  }}
+              {!isLockedLiveUpdate ? (
+                <Pressable
+                  onPress={handleCloseToApp}
+                  style={({ pressed }) => ({
+                    minHeight: 44,
+                    borderRadius: 10,
+                    backgroundColor: tokens.chipFill,
+                    borderWidth: 1,
+                    borderColor: tokens.chipBorder,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    opacity: pressed ? 0.8 : 1,
+                  })}
                 >
-                  Later
-                </Text>
-              </Pressable>
+                  <Text
+                    style={{
+                      fontFamily: fonts.bodyBold,
+                      fontSize: 12.5,
+                      color: tokens.inkSecondary,
+                    }}
+                  >
+                    Later
+                  </Text>
+                </Pressable>
+              ) : null}
             </View>
           ) : isError ? (
             <View style={{ gap: 10 }}>

@@ -2,6 +2,7 @@ import React from 'react';
 import { Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { useApp } from '@/context/AppContext';
+import { TABULAR_NUMS } from '@/theme/tokens';
 
 interface ProgressPieChartProps {
   completedCount: number;
@@ -16,8 +17,8 @@ export function ProgressPieChart({
 }: ProgressPieChartProps) {
   const { fonts, tokens } = useApp();
 
-  const size = 84;
-  const strokeWidth = 9;
+  const size = 80;
+  const strokeWidth = 8;
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
 
@@ -33,10 +34,10 @@ export function ProgressPieChart({
     <View
       style={{
         backgroundColor: tokens.surface,
-        borderRadius: tokens.mode === 'dark' ? 22 : 18,
+        borderRadius: 12,
         borderWidth: 1,
         borderColor: tokens.surfaceBorder,
-        padding: 15,
+        padding: 14,
         flexDirection: 'row',
         alignItems: 'center',
         gap: 14,
@@ -58,7 +59,7 @@ export function ProgressPieChart({
               cx={size / 2}
               cy={size / 2}
               r={radius}
-              stroke={tokens.mode === 'dark' ? '#242429' : tokens.chipFill}
+              stroke={tokens.mode === 'dark' ? '#262626' : tokens.chipFill}
               strokeWidth={strokeWidth}
               fill="none"
             />
@@ -100,9 +101,10 @@ export function ProgressPieChart({
         >
           <Text
             style={{
-              fontFamily: fonts.bodyBold,
-              fontSize: 15,
+              fontFamily: fonts.monoMedium,
+              fontSize: 14.5,
               color: tokens.inkPrimary,
+              ...TABULAR_NUMS,
             }}
           >
             {percentage}%
@@ -121,8 +123,9 @@ export function ProgressPieChart({
         >
           <Text
             style={{
-              fontFamily: fonts.bodyBold,
+              fontFamily: fonts.displaySemiBold,
               fontSize: 14,
+              letterSpacing: -0.2,
               color: tokens.inkPrimary,
             }}
           >
@@ -130,9 +133,10 @@ export function ProgressPieChart({
           </Text>
           <Text
             style={{
-              fontFamily: fonts.bodyBold,
-              fontSize: 12.5,
+              fontFamily: fonts.monoMedium,
+              fontSize: 12,
               color: tokens.accentText,
+              ...TABULAR_NUMS,
             }}
           >
             {completedCount}/{totalCount} done

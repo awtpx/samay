@@ -12,7 +12,7 @@ import React, {
 import * as ExpoLinking from 'expo-linking';
 import * as Notifications from 'expo-notifications';
 import * as Updates from 'expo-updates';
-import { AppState, Linking, Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import {
   AdminPopupMessage,
   AdminPopupSeverity,
@@ -78,7 +78,6 @@ import {
   clearAuthVaultRecord,
   clearCachedAppState,
   getDismissedPopupIds,
-  getDismissedUpdateId,
   getReliabilityPromptSnoozedUntil,
   readAuthVaultRecord,
   readCachedAppState,
@@ -498,6 +497,29 @@ function mergeLastSeenRecords(
   return changed ? next : prev;
 }
 
+export interface ThemeSliceValue {
+  themeMode: ThemeMode;
+  tokens: AppThemeTokens;
+  fontPreset: AppFontPresetId;
+  fonts: AppFontSet;
+  customThemes: CustomThemesMap;
+}
+
+export interface UiOverlaySliceValue {
+  activeToast: AppToastItem | null;
+  dismissToast: () => void;
+  searchQuery: string;
+  isSearchOpen: boolean;
+  isCreateSheetOpen: boolean;
+  createTab: 'deadline' | 'asset' | 'notice';
+  previewAsset: AssetItem | null;
+}
+
+const ThemeSliceContext = createContext<ThemeSliceValue | undefined>(undefined);
+const NetworkSliceContext = createContext<boolean | undefined>(undefined);
+const UiOverlaySliceContext = createContext<UiOverlaySliceValue | undefined>(
+  undefined
+);
 const AppContext = createContext<AppContextValue | undefined>(undefined);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
@@ -591,6 +613,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const recoveringSessionRef = useRef(false);
   const explicitSignOutRef = useRef(false);
   const bootstrappedRef = useRef(false);
+  const lastSyncAtRef = useRef(0);
+  const isOnlineRef = useRef(isOnline);
   const syncInFlightRef = useRef<Promise<{ error?: string; code?: string } | undefined> | null>(null);
   const sessionRef = useRef<Session | null>(session);
   const sessionUserId = session?.user?.id ?? null;
@@ -599,6 +623,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     sessionRef.current = session;
   }, [session]);
+
+  useEffect(() => {
+    isOnlineRef.current = isOnline;
+  }, [isOnline]);
   const alertFilterRef = useRef({
     courseAlerts,
     reminderPrefs,
@@ -663,12 +691,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
     };
 
-    void probeConnectivity();
-    const timer = setInterval(() => {
-      if (AppState.currentState === 'active') {
-        void probeConnectivity();
-      }
-    }, 12_000);
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleNextProbe = () => {
+      if (cancelled) return;
+      const delayMs = isOnlineRef.current ? 45_000 : 15_000;
+      timer = setTimeout(async () => {
+        if (cancelled) return;
+        if (AppState.currentState === 'active') {
+          await probeConnectivity();
+        }
+        scheduleNextProbe();
+      }, delayMs);
+    };
+
+    void probeConnectivity().finally(() => {
+      scheduleNextProbe();
+    });
     const sub = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'active') {
         void probeConnectivity();
@@ -677,7 +715,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     return () => {
       cancelled = true;
-      clearInterval(timer);
+      if (timer) clearTimeout(timer);
       sub.remove();
     };
   }, []);
@@ -1064,10 +1102,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       latestUpdateIdRef.current = cached.latestPatchUpdate.id;
       if (isRemoteUpdateNewer(cached.latestPatchUpdate.versionLabel)) {
         setPendingApkUpdate(cached.latestPatchUpdate);
+        setApkUpdateTarget(cached.latestPatchUpdate);
+        setOtaTargetVersion(cached.latestPatchUpdate.versionLabel);
         setShouldShowUpdateScreen(true);
         setActivePatchUpdate(null);
       } else {
         setPendingApkUpdate(null);
+        setApkUpdateTarget(null);
         setShouldShowUpdateScreen(false);
         setActivePatchUpdate(null);
       }
@@ -1345,7 +1386,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               ? fetchRoomPresenceRemote(loadedProfile.roomId)
               : Promise.resolve({} as Record<string, string>),
           ]);
-          if (!mountedRef.current) return;
+          if (!mountedRef.current || explicitSignOutRef.current || !sessionRef.current) return;
           nextRooms = loadedRooms;
           nextParticipants = loadedParticipants;
           setRooms(loadedRooms);
@@ -1400,7 +1441,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               fetchRoomMembersRemote(loadedProfile.roomId).catch(() => null),
               fetchRoomPresenceRemote(loadedProfile.roomId),
             ]);
-            if (!mountedRef.current) return;
+            if (!mountedRef.current || explicitSignOutRef.current || !sessionRef.current) return;
             if (membersResult && !membersResult.rpcUnavailable) {
               nextRoomMembers = applyMemberPresence(
                 filterToAssignedRoom(membersResult.members),
@@ -1475,6 +1516,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }).catch(() => {});
 
         hasHydratedCacheRef.current = true;
+        lastSyncAtRef.current = Date.now();
+        isOnlineRef.current = true;
         setIsOnline(true);
         setSyncStatus('synced');
         setSyncMessage(null);
@@ -1812,36 +1855,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
   }, [isAuthenticated, recoverSessionAndSync, session]);
 
-  // Auto-detect internet restoration on Mobile & Web while viewing offline-cached data
+  // Auto-recover session & sync once connectivity or foreground resumes (piggybacks on consolidated probe)
   useEffect(() => {
     if (!isAuthenticated || !isSupabaseConfigured) return;
     const needsRecoveryOrSync =
       !session || syncStatus === 'error' || syncStatus === 'local';
     if (!needsRecoveryOrSync) return;
 
-    const tryAutoRecover = async () => {
-      if (!mountedRef.current) return;
-      if (Platform.OS !== 'web' && AppState.currentState !== 'active') return;
-      if (!isDeviceOnline()) return;
-
-      const reachable = await probeSupabaseReachable(
-        supabaseUrl,
-        supabasePublishableKey
-      );
-      if (!reachable || !mountedRef.current) return;
-      await recoverSessionAndSync();
-    };
-
-    const timer = setInterval(() => {
-      void tryAutoRecover();
-    }, 8_000);
+    if (isOnline && (Platform.OS === 'web' || AppState.currentState === 'active')) {
+      void recoverSessionAndSync();
+    }
 
     let appStateSub: { remove: () => void } | null = null;
     if (Platform.OS !== 'web') {
       appStateSub = AppState.addEventListener('change', (nextState) => {
         if (nextState === 'active') {
           supabase.auth.startAutoRefresh();
-          void tryAutoRecover();
+          if (isOnlineRef.current) {
+            void recoverSessionAndSync();
+          }
         } else {
           supabase.auth.stopAutoRefresh();
         }
@@ -1849,10 +1881,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
 
     return () => {
-      clearInterval(timer);
       appStateSub?.remove();
     };
-  }, [isAuthenticated, recoverSessionAndSync, session, syncStatus]);
+  }, [isAuthenticated, isOnline, recoverSessionAndSync, session, syncStatus]);
 
   // Realtime listener for live cross-device Supabase changes
   useEffect(() => {
@@ -1885,7 +1916,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (isDeviceOnline() && sessionRef.current) {
           void syncFromSupabase(sessionRef.current);
         }
-      }, 250);
+      }, 1200);
     };
 
     const channel = supabase
@@ -2288,6 +2319,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       if (action.type === 'app-update') {
         setPendingApkUpdate(action.update);
+        setApkUpdateTarget(action.update);
+        setOtaTargetVersion(action.update.versionLabel);
         setShouldShowUpdateScreen(true);
         setActivePatchUpdate(null);
         return;
@@ -2324,6 +2357,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => sub.remove();
   }, [profile.roomId, session]);
 
+  // Sync device push tokens only on user/room identity change (not on every deadline mutation)
+  useEffect(() => {
+    if (!sessionUserId) return;
+    syncPushTokensForSession(sessionUserId, profile.roomId).catch(() => {});
+  }, [profile.roomId, sessionUserId, syncPushTokensForSession]);
+
   // Schedule OS-level Android/iOS reminders + low-power background sync
   useEffect(() => {
     if (!sessionUserId) {
@@ -2345,7 +2384,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         })
         .catch(() => {});
     }
-    syncPushTokensForSession(sessionUserId, profile.roomId).catch(() => {});
 
     const scheduleSignature = JSON.stringify({
       d: deadlines.map((d) => `${d.id}:${d.dueAt}:${d.completed ? 1 : 0}:${d.courseCode}`),
@@ -2379,10 +2417,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     assets,
     courseAlerts,
     deadlines,
-    profile.roomId,
     reminderPrefs,
     sessionUserId,
-    syncPushTokensForSession,
   ]);
 
   const installedAppVersion = getInstalledAppVersion();
@@ -2574,6 +2610,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     ) {
       setShouldShowUpdateScreen(false);
       setApkUpdateTarget(null);
+      setPendingApkUpdate(null);
       setActivePatchUpdate(target);
       return;
     }
@@ -3002,13 +3039,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           void checkForOtaPatch(false);
         }
         const activeSession = sessionRef.current;
+        const staleSync = Date.now() - lastSyncAtRef.current > 15_000;
         if (activeSession) {
-          hydrateFromCache(activeSession.user.id).catch(() => {});
+          if (!hasHydratedCacheRef.current) {
+            hydrateFromCache(activeSession.user.id).catch(() => {});
+          }
           refreshReliabilityStatus(false).catch(() => {});
-          if (isSupabaseConfigured && isDeviceOnline()) {
+          if (staleSync && isSupabaseConfigured && isDeviceOnline()) {
             void syncFromSupabase(activeSession);
           }
-        } else if (isAuthenticated && isSupabaseConfigured && isDeviceOnline()) {
+        } else if (
+          staleSync &&
+          isAuthenticated &&
+          isSupabaseConfigured &&
+          isDeviceOnline()
+        ) {
           void recoverSessionAndSync();
         }
       }
@@ -5800,7 +5845,71 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     ]
   );
 
-  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+  const themeSliceValue = useMemo<ThemeSliceValue>(
+    () => ({
+      themeMode,
+      tokens,
+      fontPreset,
+      fonts,
+      customThemes,
+    }),
+    [customThemes, fontPreset, fonts, themeMode, tokens]
+  );
+
+  const uiOverlaySliceValue = useMemo<UiOverlaySliceValue>(
+    () => ({
+      activeToast,
+      dismissToast,
+      searchQuery,
+      isSearchOpen,
+      isCreateSheetOpen,
+      createTab,
+      previewAsset,
+    }),
+    [
+      activeToast,
+      createTab,
+      dismissToast,
+      isCreateSheetOpen,
+      isSearchOpen,
+      previewAsset,
+      searchQuery,
+    ]
+  );
+
+  return (
+    <ThemeSliceContext.Provider value={themeSliceValue}>
+      <NetworkSliceContext.Provider value={isOnline}>
+        <UiOverlaySliceContext.Provider value={uiOverlaySliceValue}>
+          <AppContext.Provider value={value}>{children}</AppContext.Provider>
+        </UiOverlaySliceContext.Provider>
+      </NetworkSliceContext.Provider>
+    </ThemeSliceContext.Provider>
+  );
+}
+
+export function useThemeState() {
+  const ctx = useContext(ThemeSliceContext);
+  if (!ctx) {
+    throw new Error('useThemeState must be used inside AppProvider');
+  }
+  return ctx;
+}
+
+export function useNetworkStatus() {
+  const ctx = useContext(NetworkSliceContext);
+  if (ctx === undefined) {
+    throw new Error('useNetworkStatus must be used inside AppProvider');
+  }
+  return ctx;
+}
+
+export function useUiOverlayState() {
+  const ctx = useContext(UiOverlaySliceContext);
+  if (!ctx) {
+    throw new Error('useUiOverlayState must be used inside AppProvider');
+  }
+  return ctx;
 }
 
 export function useApp() {

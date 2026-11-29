@@ -23,6 +23,7 @@ import {
   writeCachedAppState,
 } from '@/lib/appCache';
 import { isRemoteUpdateNewer } from '@/lib/appVersion';
+import { getCachedAssetIds } from '@/lib/offlineAssets';
 import { filterActiveDeadlines } from '@/utils/time';
 import { ReminderPrefs } from '@/lib/network';
 import {
@@ -134,6 +135,7 @@ function formatDueShort(dueAt: number): string {
 
 export async function runBackgroundDeadlineSync(options?: {
   emitDiffAlerts?: boolean;
+  force?: boolean;
 }): Promise<BackgroundTask.BackgroundTaskResult> {
   if (!isSupabaseConfigured || Platform.OS === 'web') {
     return BackgroundTask.BackgroundTaskResult.Success;
@@ -191,18 +193,29 @@ export async function runBackgroundDeadlineSync(options?: {
       }
     }
 
-    const [prevState, prevUiCache, remainingPending] = await Promise.all([
-      readPersistedSyncState(),
-      readCachedAppState(userId),
-      readPendingCompletions(userId),
-    ]);
+    const [prevState, prevUiCache, remainingPending, offlineAssetIds] =
+      await Promise.all([
+        readPersistedSyncState(),
+        readCachedAppState(userId),
+        readPendingCompletions(userId),
+        getCachedAssetIds().catch(() => EMPTY_OFFLINE_SET),
+      ]);
     const canCompareDiff = Boolean(prevState && prevState.userId === userId);
+    if (
+      !options?.force &&
+      !emitDiffAlerts &&
+      canCompareDiff &&
+      remainingPending.length === 0 &&
+      Date.now() - (prevState?.lastSyncedAt ?? 0) < 120_000
+    ) {
+      return BackgroundTask.BackgroundTaskResult.Success;
+    }
 
     const loadedProfile = await fetchUserProfile(userId, email);
     const [rawDeadlines, loadedAssets, loadedSubjects, latestUpdate, loadedPopups] =
       await Promise.all([
         fetchDeadlinesForUser(userId),
-        fetchAssetsRemote(EMPTY_OFFLINE_SET),
+        fetchAssetsRemote(offlineAssetIds),
         fetchSubjectsRemote(),
         fetchLatestAppUpdateRemote().catch(() => null),
         fetchAdminPopupsRemote({

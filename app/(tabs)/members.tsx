@@ -1,6 +1,8 @@
-import React, { memo, useCallback, useMemo, useState } from 'react';
+import React, { memo, useCallback, useMemo, useRef, useState } from 'react';
 import {
+  AppState,
   FlatList,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -23,7 +25,7 @@ import {
 } from 'lucide-react-native';
 import { AppHeader } from '@/components/AppHeader';
 import { RoomMember, UserRole } from '@/constants/mockData';
-import { useApp } from '@/context/AppContext';
+import { useApp, useThemeState } from '@/context/AppContext';
 import { isDeviceOnline } from '@/lib/network';
 import { triggerSelectionHaptic } from '@/utils/haptics';
 
@@ -100,7 +102,7 @@ const MemberCard = memo(function MemberCard({
   fallbackRoomName?: string;
   fallbackRoomCode?: string;
 }) {
-  const { fonts, tokens } = useApp();
+  const { fonts, tokens } = useThemeState();
   const isAdminMember = member.role === 'admin';
   const isCrMember = member.role === 'cr_faculty';
   const initials = getInitials(member.fullName);
@@ -119,9 +121,9 @@ const MemberCard = memo(function MemberCard({
     <View
       style={{
         backgroundColor: tokens.surface,
-        borderRadius: 16,
+        borderRadius: 12,
         borderWidth: 1,
-        borderColor: isSelf ? tokens.accentBorder : tokens.surfaceBorder,
+        borderColor: isSelf ? tokens.inkPrimary : tokens.surfaceBorder,
         paddingHorizontal: 14,
         paddingVertical: 12,
         flexDirection: 'row',
@@ -133,17 +135,17 @@ const MemberCard = memo(function MemberCard({
       <View style={{ position: 'relative' }}>
         <View
           style={{
-            width: 42,
-            height: 42,
-            borderRadius: 14,
+            width: 40,
+            height: 40,
+            borderRadius: 10,
             backgroundColor: isAdminMember
-              ? tokens.heroBg
+              ? tokens.inkPrimary
               : isCrMember
               ? tokens.accentSoft
               : tokens.chipFill,
             borderWidth: 1,
             borderColor: isAdminMember
-              ? tokens.heroBorder
+              ? tokens.inkPrimary
               : isCrMember
               ? tokens.accentBorder
               : tokens.chipBorder,
@@ -154,9 +156,9 @@ const MemberCard = memo(function MemberCard({
           <Text
             style={{
               fontFamily: fonts.bodyBold,
-              fontSize: 14.5,
+              fontSize: 14,
               color: isAdminMember
-                ? tokens.heroText
+                ? tokens.canvas
                 : isCrMember
                 ? tokens.accentText
                 : tokens.inkPrimary,
@@ -345,14 +347,21 @@ export default function MembersScreen() {
   const [roleFilter, setRoleFilter] = useState<RoleFilter>('all');
   const [refreshing, setRefreshing] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const lastMemberRefreshRef = useRef(0);
 
   useFocusEffect(
     useCallback(() => {
-      setNowMs(Date.now());
-      void refreshRoomMembers();
+      const now = Date.now();
+      setNowMs(now);
+      if (now - lastMemberRefreshRef.current > 30_000) {
+        lastMemberRefreshRef.current = now;
+        void refreshRoomMembers();
+      }
       const ticker = setInterval(() => {
-        setNowMs(Date.now());
-      }, 30_000);
+        if (Platform.OS === 'web' || AppState.currentState === 'active') {
+          setNowMs(Date.now());
+        }
+      }, 60_000);
       return () => clearInterval(ticker);
     }, [refreshRoomMembers])
   );
@@ -476,6 +485,35 @@ export default function MembersScreen() {
     (profile.roomId ? 'Your Class Room' : 'No Room Assigned');
 
   const roomCodeBadge = resolvedRoomCode ?? 'UNASSIGNED';
+
+  const keyExtractor = useCallback((member: RoomMember) => member.id, []);
+
+  const renderMemberItem = useCallback(
+    ({ item: member }: { item: RoomMember }) => (
+      <View style={{ marginBottom: 9 }}>
+        <MemberCard
+          member={member}
+          isSelf={member.id === profile.id}
+          isOnline={isMemberOnline(member.id)}
+          lastSeenMs={resolveLatestLastSeenMs(
+            member.lastSeenAt,
+            memberLastSeenMap[member.id]
+          )}
+          nowMs={nowMs}
+          fallbackRoomName={resolvedRoomName}
+          fallbackRoomCode={resolvedRoomCode}
+        />
+      </View>
+    ),
+    [
+      isMemberOnline,
+      memberLastSeenMap,
+      nowMs,
+      profile.id,
+      resolvedRoomCode,
+      resolvedRoomName,
+    ]
+  );
 
   const listHeader = (
     <View style={{ gap: 12 }}>
@@ -719,26 +757,24 @@ export default function MembersScreen() {
               justifyContent: 'space-between',
               paddingHorizontal: 12,
               paddingVertical: 10,
-              borderRadius: 12,
-              backgroundColor: tokens.accentSoft,
-              borderWidth: 1,
-              borderColor: tokens.accentBorder,
-              opacity: pressed ? 0.84 : 1,
+              borderRadius: 10,
+              backgroundColor: tokens.inkPrimary,
+              opacity: pressed ? 0.86 : 1,
             })}
           >
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <MessageCircle size={16} color={tokens.accentText} strokeWidth={2.2} />
+              <MessageCircle size={15} color={tokens.canvas} strokeWidth={2.1} />
               <Text
                 style={{
                   fontFamily: fonts.bodyBold,
                   fontSize: 13,
-                  color: tokens.accentText,
+                  color: tokens.canvas,
                 }}
               >
                 Room Chat
               </Text>
             </View>
-            <ChevronRight size={16} color={tokens.accentText} />
+            <ChevronRight size={15} color={tokens.canvas} />
           </Pressable>
         </View>
 
@@ -782,12 +818,12 @@ export default function MembersScreen() {
           style={{
             flexDirection: 'row',
             alignItems: 'center',
-            backgroundColor: tokens.inputFill,
-            borderRadius: 12,
+            backgroundColor: tokens.surface,
+            borderRadius: 10,
             borderWidth: 1,
             borderColor: tokens.surfaceBorder,
             paddingHorizontal: 12,
-            height: 42,
+            height: 40,
             gap: 8,
           }}
         >
@@ -840,12 +876,14 @@ export default function MembersScreen() {
                   setRoleFilter(item.key);
                 }}
                 style={({ pressed }) => ({
-                  paddingHorizontal: 13,
-                  paddingVertical: 7,
+                  height: 30,
+                  paddingHorizontal: 12,
+                  alignItems: 'center',
+                  justifyContent: 'center',
                   borderRadius: 999,
-                  backgroundColor: active ? tokens.accent : tokens.chipFill,
+                  backgroundColor: active ? tokens.inkPrimary : tokens.surface,
                   borderWidth: 1,
-                  borderColor: active ? tokens.accent : tokens.chipBorder,
+                  borderColor: active ? tokens.inkPrimary : tokens.surfaceBorder,
                   opacity: pressed ? 0.85 : 1,
                 })}
               >
@@ -853,7 +891,7 @@ export default function MembersScreen() {
                   style={{
                     fontFamily: active ? fonts.bodyBold : fonts.bodyMedium,
                     fontSize: 12,
-                    color: active ? tokens.accentInk : tokens.inkSecondary,
+                    color: active ? tokens.canvas : tokens.inkSecondary,
                   }}
                 >
                   {item.label}
@@ -881,7 +919,7 @@ export default function MembersScreen() {
 
       <FlatList
         data={visibleMembers}
-        keyExtractor={(member) => member.id}
+        keyExtractor={keyExtractor}
         ListHeaderComponent={listHeader}
         ListHeaderComponentStyle={{ marginBottom: 12 }}
         showsVerticalScrollIndicator={false}
@@ -900,22 +938,7 @@ export default function MembersScreen() {
             tintColor={tokens.accentText}
           />
         }
-        renderItem={({ item: member }) => (
-          <View style={{ marginBottom: 9 }}>
-            <MemberCard
-              member={member}
-              isSelf={member.id === profile.id}
-              isOnline={isMemberOnline(member.id)}
-              lastSeenMs={resolveLatestLastSeenMs(
-                member.lastSeenAt,
-                memberLastSeenMap[member.id]
-              )}
-              nowMs={nowMs}
-              fallbackRoomName={resolvedRoomName}
-              fallbackRoomCode={resolvedRoomCode}
-            />
-          </View>
-        )}
+        renderItem={renderMemberItem}
         ListEmptyComponent={
           <View
             style={{

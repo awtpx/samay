@@ -40,6 +40,7 @@ import { safeGoBack } from '@/utils/navigation';
 type ColorTarget = 'primary' | 'background';
 
 const PRIMARY_PRESETS = [
+  { label: 'Vercel Blue', hex: '#0070F3' },
   { label: 'Navy Blue', hex: '#0C2F7B' },
   { label: 'Emerald', hex: '#16E83D' },
   { label: 'Volt Lime', hex: '#BDF226' },
@@ -51,15 +52,16 @@ const PRIMARY_PRESETS = [
 ];
 
 const DARK_BG_PRESETS = [
+  { label: 'Void Black', hex: '#000000' },
   { label: 'Midnight Blue', hex: '#0B1120' },
   { label: 'Obsidian', hex: '#0A0A0C' },
   { label: 'Charcoal', hex: '#14171A' },
   { label: 'Forest', hex: '#08110C' },
   { label: 'Plum Dark', hex: '#130D1A' },
-  { label: 'Pure Black', hex: '#000000' },
 ];
 
 const LIGHT_BG_PRESETS = [
+  { label: 'Geist Gray', hex: '#FAFAFA' },
   { label: 'Cloud', hex: '#F8F9FC' },
   { label: 'Pure White', hex: '#FFFFFF' },
   { label: 'Warm Cream', hex: '#FAF7F2' },
@@ -314,9 +316,9 @@ export default function ThemeCustomizerScreen() {
     initialMode
   );
   const [target, setTarget] = useState<ColorTarget>('primary');
-  const [primaryHex, setPrimaryHex] = useState('#16E83D');
-  const [backgroundHex, setBackgroundHex] = useState('#0A0A0C');
-  const [hexDraft, setHexDraft] = useState('#16E83D');
+  const [primaryHex, setPrimaryHex] = useState('#3291FF');
+  const [backgroundHex, setBackgroundHex] = useState('#000000');
+  const [hexDraft, setHexDraft] = useState('#3291FF');
   const [isDraggingColor, setIsDraggingColor] = useState(false);
   const [saving, setSaving] = useState(false);
 

@@ -127,13 +127,13 @@ export default function AdminRoomManagerScreen() {
   const [editSubjInstructor, setEditSubjInstructor] = useState('');
 
   // App Patch Update state (Admin only)
-  const [patchVersion, setPatchVersion] = useState('v0.9.0');
-  const [patchTitle, setPatchTitle] = useState('Samay v0.9.0 Available');
+  const [patchVersion, setPatchVersion] = useState('v1.0.0');
+  const [patchTitle, setPatchTitle] = useState('Samay v1.0.0 Available');
   const [patchMessage, setPatchMessage] = useState(
-    'Offline local asset caching, multi-file uploads, customizable notification tones, single-alert push deduplication, CR room announcements, and live room chat.'
+    'Vercel Geist dark/light UI redesign, customizable typography, faster background sync, and mandatory update security.'
   );
   const [patchUrl, setPatchUrl] = useState(
-    'https://ynqykzhfetywtfekjgri.supabase.co/storage/v1/object/public/ota-bundles/apk/v0.9.0/Samay.apk'
+    'https://github.com/awtpx/samay/releases/latest'
   );
   const [publishingPatch, setPublishingPatch] = useState(false);
 
@@ -1238,15 +1238,17 @@ export default function AdminRoomManagerScreen() {
           backgroundColor: tokens.surface,
         }}
       >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <NetworkStatusDot size={8} />
           <Pressable
             onPress={() => safeGoBack('/(tabs)/profile')}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
+            style={{ flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 8 }}
           >
             <ArrowLeft size={18} color={tokens.inkPrimary} />
             <Text
+              numberOfLines={1}
               style={{
+                flexShrink: 1,
                 fontFamily: fonts.bodyBold,
                 fontSize: isDesktop ? 17 : 15,
                 color: tokens.inkPrimary,
@@ -1286,20 +1288,20 @@ export default function AdminRoomManagerScreen() {
           <Pressable
             onPress={toggleTheme}
             style={{
-              width: 32,
-              height: 32,
-              borderRadius: 16,
-              backgroundColor: tokens.chipFill,
+              width: 30,
+              height: 30,
+              borderRadius: 8,
+              backgroundColor: tokens.surface,
               borderWidth: 1,
-              borderColor: tokens.chipBorder,
+              borderColor: tokens.surfaceBorder,
               alignItems: 'center',
               justifyContent: 'center',
             }}
           >
             {themeMode === 'dark' ? (
-              <Sun size={15} color="#FBBF24" />
+              <Sun size={14} color={tokens.inkPrimary} strokeWidth={1.85} />
             ) : (
-              <Moon size={15} color={tokens.inkSecondary} />
+              <Moon size={14} color={tokens.inkSecondary} strokeWidth={1.85} />
             )}
           </Pressable>
         </View>
@@ -1867,7 +1869,7 @@ export default function AdminRoomManagerScreen() {
                   >
                     Popup Priority
                   </Text>
-                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                     {(
                       [
                         { key: 'info', label: 'Announcement' },

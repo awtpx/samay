@@ -145,7 +145,7 @@ export default function ProfileScreen() {
             onPress={() => router.push('/admin')}
             style={({ pressed }) => ({
               backgroundColor: tokens.heroBg,
-              borderRadius: tokens.mode === 'dark' ? 20 : 16,
+              borderRadius: 12,
               borderWidth: 1,
               borderColor: tokens.heroBorder,
               padding: 14,
@@ -160,20 +160,20 @@ export default function ProfileScreen() {
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
               <View
                 style={{
-                  width: 36,
-                  height: 36,
-                  borderRadius: tokens.mode === 'dark' ? 18 : 11,
+                  width: 34,
+                  height: 34,
+                  borderRadius: 9,
                   backgroundColor: tokens.heroChipBg,
                   alignItems: 'center',
                   justifyContent: 'center',
                 }}
               >
-                <KeyRound size={17} color={tokens.heroText} />
+                <KeyRound size={16} color={tokens.heroText} />
               </View>
               <Text
                 style={{
                   flex: 1,
-                  fontFamily: fonts.bodyBold,
+                  fontFamily: fonts.displaySemiBold,
                   fontSize: 14.5,
                   color: tokens.heroText,
                 }}
@@ -181,7 +181,7 @@ export default function ProfileScreen() {
                 {isAdmin ? 'Admin Console' : 'CR Dashboard'}
               </Text>
             </View>
-            <ChevronRight size={18} color={tokens.heroText} />
+            <ChevronRight size={17} color={tokens.heroText} />
           </Pressable>
         )}
 
@@ -189,7 +189,7 @@ export default function ProfileScreen() {
         <View
           style={{
             backgroundColor: tokens.surface,
-            borderRadius: 20,
+            borderRadius: 12,
             borderWidth: 1,
             borderColor: tokens.surfaceBorder,
             padding: 16,
@@ -199,33 +199,34 @@ export default function ProfileScreen() {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
             <View
               style={{
-                width: 54,
-                height: 54,
-                borderRadius: 18,
-                backgroundColor: tokens.heroBg,
-                borderWidth: 1,
-                borderColor: tokens.heroBorder,
+                width: 48,
+                height: 48,
+                borderRadius: 12,
+                backgroundColor: tokens.inkPrimary,
                 alignItems: 'center',
                 justifyContent: 'center',
               }}
             >
               <Text
                 style={{
-                  fontFamily: fonts.bodyBold,
-                  fontSize: 19,
-                  color: tokens.heroText,
+                  fontFamily: fonts.displayBold,
+                  fontSize: 17,
+                  color: tokens.canvas,
                 }}
               >
                 {initials}
               </Text>
             </View>
 
-            <View style={{ flex: 1, gap: 2 }}>
+            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <Text
+                  numberOfLines={2}
                   style={{
-                    fontFamily: fonts.bodyBold,
-                    fontSize: 17.5,
+                    flexShrink: 1,
+                    fontFamily: fonts.displayBold,
+                    fontSize: 17,
+                    letterSpacing: -0.3,
                     color: tokens.inkPrimary,
                   }}
                 >
@@ -233,14 +234,15 @@ export default function ProfileScreen() {
                 </Text>
                 <View
                   style={{
+                    flexShrink: 0,
                     backgroundColor: isAdmin
-                      ? tokens.heroBg
+                      ? tokens.inkPrimary
                       : isCrFaculty
                       ? tokens.accentSoft
                       : tokens.chipFill,
                     borderWidth: 1,
                     borderColor: isAdmin
-                      ? tokens.heroBorder
+                      ? tokens.inkPrimary
                       : isCrFaculty
                       ? tokens.accentBorder
                       : tokens.chipBorder,
@@ -254,7 +256,7 @@ export default function ProfileScreen() {
                       fontFamily: fonts.bodyBold,
                       fontSize: 10,
                       color: isAdmin
-                        ? tokens.heroText
+                        ? tokens.canvas
                         : isCrFaculty
                         ? tokens.accentText
                         : tokens.inkSecondary,
@@ -296,15 +298,17 @@ export default function ProfileScreen() {
               style={{
                 flex: 1,
                 backgroundColor: tokens.chipFill,
-                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: tokens.chipBorder,
+                borderRadius: 10,
                 padding: 10,
                 gap: 2,
               }}
             >
               <Text
                 style={{
-                  fontFamily: fonts.bodyBold,
-                  fontSize: 16,
+                  fontFamily: fonts.monoMedium,
+                  fontSize: 15.5,
                   color: tokens.inkPrimary,
                 }}
               >
@@ -325,15 +329,17 @@ export default function ProfileScreen() {
               style={{
                 flex: 1,
                 backgroundColor: tokens.status.completed.bg,
-                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: tokens.status.completed.border,
+                borderRadius: 10,
                 padding: 10,
                 gap: 2,
               }}
             >
               <Text
                 style={{
-                  fontFamily: fonts.bodyBold,
-                  fontSize: 16,
+                  fontFamily: fonts.monoMedium,
+                  fontSize: 15.5,
                   color: tokens.status.completed.text,
                 }}
               >
@@ -358,7 +364,7 @@ export default function ProfileScreen() {
           accessibilityRole="button"
           style={({ pressed }) => ({
             backgroundColor: tokens.surface,
-            borderRadius: 16,
+            borderRadius: 12,
             borderWidth: 1,
             borderColor: tokens.surfaceBorder,
             paddingHorizontal: 14,
@@ -373,9 +379,9 @@ export default function ProfileScreen() {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
             <View
               style={{
-                width: 36,
-                height: 36,
-                borderRadius: 11,
+                width: 34,
+                height: 34,
+                borderRadius: 9,
                 backgroundColor: tokens.accentSoft,
                 borderWidth: 1,
                 borderColor: tokens.accentBorder,
@@ -383,7 +389,7 @@ export default function ProfileScreen() {
                 justifyContent: 'center',
               }}
             >
-              <Palette size={17} color={tokens.accentText} strokeWidth={2.1} />
+              <Palette size={16} color={tokens.accentText} strokeWidth={2} />
             </View>
             <Text
               style={{
@@ -429,7 +435,7 @@ export default function ProfileScreen() {
           accessibilityLabel="Customize app font style"
           style={({ pressed }) => ({
             backgroundColor: tokens.surface,
-            borderRadius: 16,
+            borderRadius: 12,
             borderWidth: 1,
             borderColor: tokens.surfaceBorder,
             paddingHorizontal: 14,
@@ -444,9 +450,9 @@ export default function ProfileScreen() {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
             <View
               style={{
-                width: 36,
-                height: 36,
-                borderRadius: 11,
+                width: 34,
+                height: 34,
+                borderRadius: 9,
                 backgroundColor: tokens.accentSoft,
                 borderWidth: 1,
                 borderColor: tokens.accentBorder,
@@ -454,7 +460,7 @@ export default function ProfileScreen() {
                 justifyContent: 'center',
               }}
             >
-              <Type size={17} color={tokens.accentText} strokeWidth={2.1} />
+              <Type size={16} color={tokens.accentText} strokeWidth={2} />
             </View>
             <View style={{ flex: 1 }}>
               <Text
@@ -1351,7 +1357,7 @@ export default function ProfileScreen() {
           accessibilityLabel="Sign out"
           style={({ pressed }) => ({
             backgroundColor: tokens.status.urgent.bg,
-            borderRadius: 16,
+            borderRadius: 12,
             borderWidth: 1,
             borderColor: tokens.status.urgent.border,
             paddingHorizontal: 16,

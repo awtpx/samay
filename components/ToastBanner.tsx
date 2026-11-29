@@ -2,10 +2,11 @@ import React from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AlertTriangle, CheckCircle2, X } from 'lucide-react-native';
-import { useApp } from '@/context/AppContext';
+import { useThemeState, useUiOverlayState } from '@/context/AppContext';
 
 export function ToastBanner() {
-  const { fonts, tokens, activeToast, dismissToast } = useApp();
+  const { fonts, tokens } = useThemeState();
+  const { activeToast, dismissToast } = useUiOverlayState();
   const insets = useSafeAreaInsets();
 
   if (!activeToast) return null;

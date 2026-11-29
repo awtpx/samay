@@ -21,8 +21,12 @@ import {
   DeadlineItem,
   SubjectFilter,
 } from '@/constants/mockData';
-import { useApp } from '@/context/AppContext';
-import { contrastRatio, getContrastingTextColor } from '@/theme/tokens';
+import { useApp, useThemeState } from '@/context/AppContext';
+import {
+  contrastRatio,
+  getContrastingTextColor,
+  TABULAR_NUMS,
+} from '@/theme/tokens';
 import { triggerSelectionHaptic } from '@/utils/haptics';
 import { exportDeadlinesToCalendar } from '@/utils/icsExport';
 import {
@@ -42,7 +46,7 @@ const MinimalDeadlineRow = memo(function MinimalDeadlineRow({
   onToggle: (id: string) => void;
   onDelete?: (id: string) => void;
 }) {
-  const { tokens, fonts } = useApp();
+  const { tokens, fonts } = useThemeState();
   const urgency = getDeadlineUrgency(item.dueAt, item.completed, now);
   const countdownText = formatCountdown(item.dueAt, now);
   const dueTimestamp = formatDueTimestamp(item.dueAt, now);
@@ -64,15 +68,15 @@ const MinimalDeadlineRow = memo(function MinimalDeadlineRow({
     <View
       style={{
         backgroundColor: tokens.surface,
-        borderRadius: tokens.mode === 'dark' ? 20 : 14,
+        borderRadius: 12,
         borderWidth: 1,
         borderColor: tokens.surfaceBorder,
         paddingHorizontal: 14,
-        paddingVertical: tokens.mode === 'dark' ? 13 : 12,
+        paddingVertical: 12,
         flexDirection: 'row',
         alignItems: 'center',
         gap: 12,
-        opacity: item.completed ? 0.68 : 1,
+        opacity: item.completed ? 0.65 : 1,
       }}
     >
       <Pressable
@@ -83,13 +87,13 @@ const MinimalDeadlineRow = memo(function MinimalDeadlineRow({
         style={({ pressed }) => ({
           width: 22,
           height: 22,
-          borderRadius: tokens.mode === 'dark' ? 8 : 7,
+          borderRadius: 6,
           alignItems: 'center',
           justifyContent: 'center',
           backgroundColor: item.completed
             ? tokens.status.completed.text
             : 'transparent',
-          borderWidth: item.completed ? 0 : 1.8,
+          borderWidth: item.completed ? 0 : 1.75,
           borderColor:
             urgency === 'urgent'
               ? tokens.status.urgent.text
@@ -106,6 +110,8 @@ const MinimalDeadlineRow = memo(function MinimalDeadlineRow({
           style={{
             fontFamily: fonts.bodyBold,
             fontSize: 14.5,
+            lineHeight: 20,
+            letterSpacing: -0.2,
             color: tokens.inkPrimary,
             textDecorationLine: item.completed ? 'line-through' : 'none',
           }}
@@ -115,8 +121,10 @@ const MinimalDeadlineRow = memo(function MinimalDeadlineRow({
         <Text
           style={{
             fontFamily: fonts.bodyMedium,
-            fontSize: 11.5,
+            fontSize: 12,
+            lineHeight: 16,
             color: tokens.inkMuted,
+            ...TABULAR_NUMS,
           }}
         >
           {item.courseCode} • {dueTimestamp}
@@ -135,9 +143,11 @@ const MinimalDeadlineRow = memo(function MinimalDeadlineRow({
       >
         <Text
           style={{
-            fontFamily: fonts.bodyBold,
-            fontSize: 10,
+            fontFamily: fonts.monoMedium,
+            fontSize: 10.5,
+            lineHeight: 14,
             color: statusStyle.text,
+            ...TABULAR_NUMS,
           }}
         >
           {item.completed ? 'Done' : countdownText}
@@ -150,9 +160,9 @@ const MinimalDeadlineRow = memo(function MinimalDeadlineRow({
           accessibilityLabel={`Delete ${item.title}`}
           hitSlop={8}
           style={({ pressed }) => ({
-            width: 30,
-            height: 30,
-            borderRadius: 9,
+            width: 28,
+            height: 28,
+            borderRadius: 8,
             backgroundColor: tokens.status.urgent.bg,
             borderWidth: 1,
             borderColor: tokens.status.urgent.border,
@@ -203,7 +213,7 @@ export default function DeadlinesScreen() {
       if (AppState.currentState === 'active') {
         setNow(Date.now());
       }
-    }, 30_000);
+    }, 60_000);
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
         setNow(Date.now());
@@ -315,7 +325,24 @@ export default function DeadlinesScreen() {
     return list;
   }, [completedList, upcomingSorted]);
 
-  const listHeader = (
+  const heroDoneBg = useMemo(
+    () =>
+      contrastRatio(tokens.heroBg, tokens.accent) >= 2.2
+        ? tokens.accent
+        : tokens.heroText,
+    [tokens.accent, tokens.heroBg, tokens.heroText]
+  );
+
+  const heroDoneInk = useMemo(
+    () => getContrastingTextColor(heroDoneBg),
+    [heroDoneBg]
+  );
+
+  const heroCountdownStyle =
+    heroUrgency === 'urgent' ? tokens.status.urgent : tokens.status.dueSoon;
+
+  const listHeader = useMemo(
+    () => (
     <View style={{ paddingBottom: 6 }}>
       {/* Minimal Subject Filter Pills */}
       <ScrollView
@@ -338,12 +365,14 @@ export default function DeadlinesScreen() {
                 setSelectedSubject(subject);
               }}
               style={({ pressed }) => ({
-                paddingHorizontal: 13,
-                paddingVertical: 7,
+                height: 30,
+                paddingHorizontal: 12,
+                alignItems: 'center',
+                justifyContent: 'center',
                 borderRadius: 999,
-                backgroundColor: active ? tokens.accent : tokens.chipFill,
+                backgroundColor: active ? tokens.inkPrimary : tokens.surface,
                 borderWidth: 1,
-                borderColor: active ? tokens.accent : tokens.chipBorder,
+                borderColor: active ? tokens.inkPrimary : tokens.surfaceBorder,
                 opacity: pressed ? 0.85 : 1,
               })}
             >
@@ -351,7 +380,7 @@ export default function DeadlinesScreen() {
                 style={{
                   fontFamily: active ? fonts.bodyBold : fonts.bodyMedium,
                   fontSize: 12,
-                  color: active ? tokens.accentInk : tokens.inkSecondary,
+                  color: active ? tokens.canvas : tokens.inkSecondary,
                 }}
               >
                 {subject}
@@ -361,51 +390,35 @@ export default function DeadlinesScreen() {
         })}
       </ScrollView>
 
-      <View style={{ paddingHorizontal: 16, gap: 14, marginTop: 4 }}>
-          {/* Minimal Hero "Next Up" Card */}
+      <View style={{ paddingHorizontal: 16, gap: 12, marginTop: 4 }}>
+          {/* Vercel Geist Hero "Next Up" Card */}
           <View
             style={{
               backgroundColor: tokens.heroBg,
-              borderRadius: tokens.mode === 'dark' ? 24 : 20,
+              borderRadius: 12,
               borderWidth: 1,
               borderColor: tokens.heroBorder,
               padding: 16,
+              paddingLeft: 18,
               gap: 12,
               overflow: 'hidden',
             }}
           >
-            {tokens.mode === 'dark' && (
-              <>
-                <View
-                  pointerEvents="none"
-                  style={{
-                    position: 'absolute',
-                    left: -26,
-                    top: -22,
-                    width: 104,
-                    height: 104,
-                    borderRadius: 52,
-                    borderWidth: 1.5,
-                    borderColor: 'rgba(255, 255, 255, 0.30)',
-                    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-                  }}
-                />
-                <View
-                  pointerEvents="none"
-                  style={{
-                    position: 'absolute',
-                    right: -28,
-                    bottom: -36,
-                    width: 96,
-                    height: 96,
-                    borderRadius: 48,
-                    borderWidth: 1.5,
-                    borderColor: 'rgba(255, 255, 255, 0.24)',
-                    backgroundColor: 'rgba(255, 255, 255, 0.06)',
-                  }}
-                />
-              </>
-            )}
+            {/* 3px Left Accent Indicator Bar */}
+            <View
+              pointerEvents="none"
+              style={{
+                position: 'absolute',
+                left: 0,
+                top: 0,
+                bottom: 0,
+                width: 3,
+                backgroundColor:
+                  heroUrgency === 'urgent'
+                    ? tokens.status.urgent.text
+                    : tokens.accentText,
+              }}
+            />
             {heroDeadline ? (
               <>
                 <View
@@ -413,21 +426,25 @@ export default function DeadlinesScreen() {
                     flexDirection: 'row',
                     alignItems: 'center',
                     justifyContent: 'space-between',
+                    gap: 8,
                   }}
                 >
                   <View
                     style={{
+                      flexShrink: 1,
                       backgroundColor: tokens.heroChipBg,
-                      paddingHorizontal: 9,
+                      paddingHorizontal: 8,
                       paddingVertical: 4,
-                      borderRadius: 8,
+                      borderRadius: 6,
                     }}
                   >
                     <Text
+                      numberOfLines={1}
                       style={{
-                        fontFamily: fonts.bodyBold,
-                        fontSize: 10,
-                        letterSpacing: 0.4,
+                        fontFamily: fonts.monoMedium,
+                        fontSize: 10.5,
+                        lineHeight: 14,
+                        letterSpacing: 0.5,
                         color: tokens.heroText,
                       }}
                     >
@@ -440,14 +457,8 @@ export default function DeadlinesScreen() {
                       flexDirection: 'row',
                       alignItems: 'center',
                       gap: 5,
-                      backgroundColor:
-                        tokens.mode === 'dark'
-                          ? '#0C0F0AE8'
-                          : heroUrgency === 'urgent'
-                          ? '#DC262638'
-                          : '#B4530938',
-                      borderColor:
-                        heroUrgency === 'urgent' ? '#F8717166' : '#FBBF2466',
+                      backgroundColor: heroCountdownStyle.bg,
+                      borderColor: heroCountdownStyle.border,
                       borderWidth: 1,
                       paddingHorizontal: 9,
                       paddingVertical: 4,
@@ -456,14 +467,15 @@ export default function DeadlinesScreen() {
                   >
                     <AlarmClock
                       size={12}
-                      color={heroUrgency === 'urgent' ? '#FCA5A5' : '#FCD34D'}
+                      color={heroCountdownStyle.text}
                     />
                     <Text
                       style={{
-                        fontFamily: fonts.bodyBold,
+                        fontFamily: fonts.monoMedium,
                         fontSize: 11.5,
-                        color:
-                          heroUrgency === 'urgent' ? '#FECACA' : '#FDE68A',
+                        lineHeight: 14,
+                        color: heroCountdownStyle.text,
+                        ...TABULAR_NUMS,
                       }}
                     >
                       {formatCountdown(heroDeadline.dueAt, now)}
@@ -474,9 +486,10 @@ export default function DeadlinesScreen() {
                 <Text
                   numberOfLines={2}
                   style={{
-                    fontFamily: fonts.bodyBold,
-                    fontSize: 18,
-                    lineHeight: 26,
+                    fontFamily: fonts.displayBold,
+                    fontSize: 19,
+                    lineHeight: 25,
+                    letterSpacing: -0.45,
                     color: tokens.heroText,
                   }}
                 >
@@ -488,16 +501,21 @@ export default function DeadlinesScreen() {
                     flexDirection: 'row',
                     alignItems: 'center',
                     justifyContent: 'space-between',
+                    gap: 8,
                     paddingTop: 10,
                     borderTopWidth: 1,
                     borderTopColor: tokens.heroBorder,
                   }}
                 >
                   <Text
+                    numberOfLines={1}
                     style={{
+                      flex: 1,
+                      flexShrink: 1,
                       fontFamily: fonts.bodyMedium,
                       fontSize: 12,
                       color: tokens.heroSubtext,
+                      ...TABULAR_NUMS,
                     }}
                   >
                     Due {formatDueTimestamp(heroDeadline.dueAt, now)}
@@ -514,74 +532,66 @@ export default function DeadlinesScreen() {
                         onPress={() => deleteDeadline(heroDeadline.id)}
                         accessibilityLabel={`Delete ${heroDeadline.title}`}
                         style={({ pressed }) => ({
-                          width: 32,
-                          height: 32,
-                          borderRadius: 16,
-                          backgroundColor:
-                            tokens.mode === 'dark' ? '#111214E8' : '#DC262638',
+                          width: 30,
+                          height: 30,
+                          borderRadius: 8,
+                          backgroundColor: tokens.status.urgent.bg,
                           borderWidth: 1,
-                          borderColor: '#F8717166',
+                          borderColor: tokens.status.urgent.border,
                           alignItems: 'center',
                           justifyContent: 'center',
                           opacity: pressed ? 0.8 : 1,
                         })}
                       >
-                        <Trash2 size={14} color="#FECACA" />
+                        <Trash2 size={13.5} color={tokens.status.urgent.text} />
                       </Pressable>
                     )}
 
-                    {(() => {
-                      const heroDoneBg =
-                        contrastRatio(tokens.heroBg, tokens.accent) >= 2.2
-                          ? tokens.accent
-                          : tokens.heroText;
-                      const heroDoneInk = getContrastingTextColor(heroDoneBg);
-                      return (
-                        <Pressable
-                          onPress={() => toggleDeadlineComplete(heroDeadline.id)}
-                          style={({ pressed }) => ({
-                            flexDirection: 'row',
-                            alignItems: 'center',
-                            gap: 5,
-                            backgroundColor: heroDoneBg,
-                            borderWidth: 1,
-                            borderColor:
-                              heroDoneInk === '#090D0A'
-                                ? 'rgba(9, 13, 10, 0.14)'
-                                : 'rgba(255, 255, 255, 0.18)',
-                            paddingHorizontal: 13,
-                            paddingVertical: 7,
-                            borderRadius: 999,
-                            opacity: pressed ? 0.85 : 1,
-                          })}
-                        >
-                          <Check
-                            size={13}
-                            color={heroDoneInk}
-                            strokeWidth={2.6}
-                          />
-                          <Text
-                            style={{
-                              fontFamily: fonts.bodyBold,
-                              fontSize: 12,
-                              color: heroDoneInk,
-                            }}
-                          >
-                            Done
-                          </Text>
-                        </Pressable>
-                      );
-                    })()}
+                    <Pressable
+                      onPress={() => toggleDeadlineComplete(heroDeadline.id)}
+                      style={({ pressed }) => ({
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 5,
+                        backgroundColor: heroDoneBg,
+                        borderWidth: 1,
+                        borderColor:
+                          heroDoneInk === '#090D0A'
+                            ? 'rgba(9, 13, 10, 0.14)'
+                            : 'rgba(255, 255, 255, 0.18)',
+                        paddingHorizontal: 13,
+                        paddingVertical: 7,
+                        borderRadius: 999,
+                        opacity: pressed ? 0.85 : 1,
+                      })}
+                    >
+                      <Check
+                        size={13}
+                        color={heroDoneInk}
+                        strokeWidth={2.6}
+                      />
+                      <Text
+                        style={{
+                          fontFamily: fonts.bodyBold,
+                          fontSize: 12,
+                          color: heroDoneInk,
+                        }}
+                      >
+                        Done
+                      </Text>
+                    </Pressable>
                   </View>
                 </View>
               </>
             ) : (
               <View style={{ alignItems: 'center', paddingVertical: 8, gap: 6 }}>
-                <CartoonStudyOwl size={82} invertedOnHero />
+                <CartoonStudyOwl size={80} invertedOnHero />
                 <Text
                   style={{
-                    fontFamily: fonts.bodyBold,
-                    fontSize: 16,
+                    fontFamily: fonts.displaySemiBold,
+                    fontSize: 17,
+                    lineHeight: 22,
+                    letterSpacing: -0.35,
                     color: tokens.heroText,
                   }}
                 >
@@ -612,7 +622,7 @@ export default function DeadlinesScreen() {
               accessibilityLabel="Export upcoming deadlines to calendar"
               style={({ pressed }) => ({
                 backgroundColor: tokens.surface,
-                borderRadius: 14,
+                borderRadius: 12,
                 borderWidth: 1,
                 borderColor: tokens.surfaceBorder,
                 paddingHorizontal: 14,
@@ -627,9 +637,9 @@ export default function DeadlinesScreen() {
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
                 <View
                   style={{
-                    width: 30,
-                    height: 30,
-                    borderRadius: 9,
+                    width: 32,
+                    height: 32,
+                    borderRadius: 8,
                     backgroundColor: tokens.accentSoft,
                     borderWidth: 1,
                     borderColor: tokens.accentBorder,
@@ -637,13 +647,15 @@ export default function DeadlinesScreen() {
                     justifyContent: 'center',
                   }}
                 >
-                  <CalendarPlus size={15} color={tokens.accentText} strokeWidth={2.1} />
+                  <CalendarPlus size={15} color={tokens.accentText} strokeWidth={2} />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text
                     style={{
-                      fontFamily: fonts.bodyBold,
-                      fontSize: 13,
+                      fontFamily: fonts.displaySemiBold,
+                      fontSize: 13.5,
+                      lineHeight: 18,
+                      letterSpacing: -0.15,
                       color: tokens.inkPrimary,
                     }}
                   >
@@ -653,7 +665,8 @@ export default function DeadlinesScreen() {
                     numberOfLines={1}
                     style={{
                       fontFamily: fonts.bodyRegular,
-                      fontSize: 11,
+                      fontSize: 11.5,
+                      lineHeight: 16,
                       color: tokens.inkMuted,
                     }}
                   >
@@ -664,19 +677,19 @@ export default function DeadlinesScreen() {
               </View>
               <View
                 style={{
-                  backgroundColor: tokens.accentSoft,
+                  backgroundColor: tokens.chipFill,
                   borderRadius: 999,
                   paddingHorizontal: 10,
                   paddingVertical: 5,
                   borderWidth: 1,
-                  borderColor: tokens.accentBorder,
+                  borderColor: tokens.chipBorder,
                 }}
               >
                 <Text
                   style={{
                     fontFamily: fonts.bodyBold,
                     fontSize: 11,
-                    color: tokens.accentText,
+                    color: tokens.inkPrimary,
                   }}
                 >
                   {exportingIcs ? 'Exporting...' : 'Export'}
@@ -686,6 +699,96 @@ export default function DeadlinesScreen() {
           )}
       </View>
     </View>
+    ),
+    [
+      completedCount,
+      deleteDeadline,
+      exportingIcs,
+      fonts,
+      handleExportCalendar,
+      heroCountdownStyle,
+      heroDeadline,
+      heroDoneBg,
+      heroDoneInk,
+      heroUrgency,
+      isAdmin,
+      now,
+      profile.roomId,
+      role,
+      selectedSubject,
+      subjectFilters,
+      toggleDeadlineComplete,
+      tokens,
+      totalCount,
+      upcomingSorted.length,
+      urgentCount,
+    ]
+  );
+
+  const keyExtractor = useCallback((item: DeadlineItem) => item.id, []);
+
+  const renderSectionHeader = useCallback(
+    ({
+      section,
+    }: {
+      section: { title: string; countLabel?: string };
+    }) => (
+      <View
+        style={{
+          paddingHorizontal: 16,
+          paddingTop: 10,
+          paddingBottom: 8,
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+        }}
+      >
+        <Text
+          style={{
+            fontFamily: fonts.displaySemiBold,
+            fontSize: 15,
+            lineHeight: 20,
+            letterSpacing: -0.25,
+            color: tokens.inkPrimary,
+          }}
+        >
+          {section.title}
+        </Text>
+        {section.countLabel ? (
+          <Text
+            style={{
+              fontFamily: fonts.monoRegular,
+              fontSize: 11.5,
+              color: tokens.status.completed.text,
+              ...TABULAR_NUMS,
+            }}
+          >
+            {section.countLabel}
+          </Text>
+        ) : null}
+      </View>
+    ),
+    [fonts.displaySemiBold, fonts.monoRegular, tokens.inkPrimary, tokens.status.completed.text]
+  );
+
+  const renderDeadlineItem = useCallback(
+    ({ item }: { item: DeadlineItem }) => {
+      const canDeleteItem =
+        isAdmin ||
+        (role === 'cr_faculty' &&
+          Boolean(item.roomId && item.roomId === profile.roomId));
+      return (
+        <View style={{ paddingHorizontal: 16, marginBottom: 8 }}>
+          <MinimalDeadlineRow
+            item={item}
+            now={now}
+            onToggle={toggleDeadlineComplete}
+            onDelete={canDeleteItem ? deleteDeadline : undefined}
+          />
+        </View>
+      );
+    },
+    [deleteDeadline, isAdmin, now, profile.roomId, role, toggleDeadlineComplete]
   );
 
   return (
@@ -697,7 +800,7 @@ export default function DeadlinesScreen() {
 
       <SectionList
         sections={sections}
-        keyExtractor={(item) => item.id}
+        keyExtractor={keyExtractor}
         ListHeaderComponent={listHeader}
         stickySectionHeadersEnabled={false}
         showsVerticalScrollIndicator={false}
@@ -715,61 +818,14 @@ export default function DeadlinesScreen() {
             tintColor={tokens.accentText}
           />
         }
-        renderSectionHeader={({ section }) => (
-          <View
-            style={{
-              paddingHorizontal: 16,
-              paddingTop: 10,
-              paddingBottom: 8,
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-            }}
-          >
-            <Text
-              style={{
-                fontFamily: fonts.bodyBold,
-                fontSize: 14.5,
-                color: tokens.inkPrimary,
-              }}
-            >
-              {section.title}
-            </Text>
-            {section.countLabel ? (
-              <Text
-                style={{
-                  fontFamily: fonts.bodyMedium,
-                  fontSize: 11.5,
-                  color: tokens.status.completed.text,
-                }}
-              >
-                {section.countLabel}
-              </Text>
-            ) : null}
-          </View>
-        )}
-        renderItem={({ item }) => (
-          <View style={{ paddingHorizontal: 16, marginBottom: 8 }}>
-            <MinimalDeadlineRow
-              item={item}
-              now={now}
-              onToggle={toggleDeadlineComplete}
-              onDelete={
-                isAdmin ||
-                (role === 'cr_faculty' &&
-                  Boolean(item.roomId && item.roomId === profile.roomId))
-                  ? deleteDeadline
-                  : undefined
-              }
-            />
-          </View>
-        )}
+        renderSectionHeader={renderSectionHeader}
+        renderItem={renderDeadlineItem}
         ListEmptyComponent={
           <View style={{ paddingHorizontal: 16, marginTop: 8 }}>
             <View
               style={{
                 backgroundColor: tokens.surface,
-                borderRadius: 18,
+                borderRadius: 12,
                 borderWidth: 1,
                 borderColor: tokens.surfaceBorder,
                 padding: 20,

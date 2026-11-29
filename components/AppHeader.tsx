@@ -1,5 +1,5 @@
-import React from 'react';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import React, { useState } from 'react';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import {
   GraduationCap,
@@ -33,6 +33,8 @@ export function AppHeader({ title, subtitle }: AppHeaderProps) {
     profile,
   } = useApp();
 
+  const [searchFocused, setSearchFocused] = useState(false);
+
   const isAdmin = role === 'admin';
   const isCrFaculty = role === 'cr_faculty';
   const hasPublishRights = isAdmin || isCrFaculty;
@@ -42,10 +44,10 @@ export function AppHeader({ title, subtitle }: AppHeaderProps) {
       style={{
         backgroundColor: tokens.canvas,
         paddingHorizontal: 16,
-        paddingTop: 10,
+        paddingTop: 8,
         paddingBottom: 10,
-        borderBottomWidth: 1,
-        borderBottomColor: tokens.divider,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: tokens.surfaceBorder,
       }}
     >
       {/* Top Meta Row */}
@@ -76,22 +78,23 @@ export function AppHeader({ title, subtitle }: AppHeaderProps) {
               flexDirection: 'row',
               alignItems: 'center',
               gap: 6,
-              backgroundColor: tokens.accentSoft,
-              borderColor: tokens.accentBorder,
+              backgroundColor: tokens.surface,
+              borderColor: tokens.surfaceBorder,
               borderWidth: 1,
-              paddingHorizontal: 10,
-              paddingVertical: 4,
-              borderRadius: 999,
+              paddingHorizontal: 9,
+              paddingVertical: 3.5,
+              borderRadius: 6,
             }}
           >
             <Text
               numberOfLines={1}
               style={{
                 flexShrink: 1,
-                fontFamily: fonts.bodyBold,
+                fontFamily: fonts.monoMedium,
                 fontSize: 10,
-                letterSpacing: 0.3,
-                color: tokens.accentText,
+                lineHeight: 14,
+                letterSpacing: 0.4,
+                color: tokens.inkSecondary,
               }}
             >
               {profile.semesterBadge}
@@ -103,11 +106,11 @@ export function AppHeader({ title, subtitle }: AppHeaderProps) {
           style={{
             flexDirection: 'row',
             alignItems: 'center',
-            gap: 8,
+            gap: 7,
             flexShrink: 0,
           }}
         >
-          {/* Role Pill */}
+          {/* Role Chip */}
           <Pressable
             onPress={() => {
               if (hasPublishRights) {
@@ -120,43 +123,36 @@ export function AppHeader({ title, subtitle }: AppHeaderProps) {
               flexDirection: 'row',
               alignItems: 'center',
               gap: 5,
-              paddingHorizontal: 10,
-              paddingVertical: 5,
-              borderRadius: 999,
-              backgroundColor: isAdmin
-                ? tokens.heroBg
-                : isCrFaculty
-                ? tokens.accent
-                : tokens.chipFill,
+              paddingHorizontal: 9,
+              paddingVertical: 4.5,
+              borderRadius: 6,
+              backgroundColor: hasPublishRights
+                ? tokens.inkPrimary
+                : tokens.surface,
               borderWidth: 1,
-              borderColor: isAdmin
-                ? tokens.heroBorder
-                : isCrFaculty
-                ? tokens.accent
-                : tokens.chipBorder,
+              borderColor: hasPublishRights
+                ? tokens.inkPrimary
+                : tokens.surfaceBorder,
               opacity: pressed ? 0.85 : 1,
             })}
           >
             {isAdmin ? (
-              <KeyRound size={12} color={tokens.heroText} strokeWidth={2.2} />
+              <KeyRound size={11.5} color={tokens.canvas} strokeWidth={2.1} />
             ) : hasPublishRights ? (
-              <ShieldCheck size={13} color={tokens.accentInk} strokeWidth={2.2} />
+              <ShieldCheck size={12} color={tokens.canvas} strokeWidth={2.1} />
             ) : (
               <GraduationCap
-                size={13}
+                size={12}
                 color={tokens.inkSecondary}
-                strokeWidth={2.1}
+                strokeWidth={1.9}
               />
             )}
             <Text
               style={{
                 fontFamily: fonts.bodyBold,
-                fontSize: 11.5,
-                color: isAdmin
-                  ? tokens.heroText
-                  : isCrFaculty
-                  ? tokens.accentInk
-                  : tokens.inkPrimary,
+                fontSize: 11,
+                lineHeight: 15,
+                color: hasPublishRights ? tokens.canvas : tokens.inkSecondary,
               }}
             >
               {isAdmin ? 'Admin' : isCrFaculty ? 'CR' : 'Student'}
@@ -169,29 +165,25 @@ export function AppHeader({ title, subtitle }: AppHeaderProps) {
             accessibilityRole="button"
             accessibilityLabel={isSearchOpen ? 'Close search' : 'Open search'}
             style={({ pressed }) => ({
-              width: 32,
-              height: 32,
-              borderRadius: 16,
+              width: 30,
+              height: 30,
+              borderRadius: 8,
               alignItems: 'center',
               justifyContent: 'center',
               backgroundColor: isSearchOpen
-                ? tokens.accentSoft
-                : themeMode === 'dark'
-                ? tokens.surface
-                : tokens.chipFill,
+                ? tokens.inkPrimary
+                : tokens.surface,
               borderWidth: 1,
               borderColor: isSearchOpen
-                ? tokens.accentBorder
-                : themeMode === 'dark'
-                ? tokens.surfaceBorder
-                : tokens.chipBorder,
+                ? tokens.inkPrimary
+                : tokens.surfaceBorder,
               opacity: pressed ? 0.8 : 1,
             })}
           >
             {isSearchOpen ? (
-              <X size={15} color={tokens.accentText} strokeWidth={2.2} />
+              <X size={14} color={tokens.canvas} strokeWidth={2} />
             ) : (
-              <Search size={15} color={tokens.inkSecondary} strokeWidth={2.1} />
+              <Search size={14} color={tokens.inkSecondary} strokeWidth={1.85} />
             )}
           </Pressable>
 
@@ -203,23 +195,21 @@ export function AppHeader({ title, subtitle }: AppHeaderProps) {
               themeMode === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'
             }
             style={({ pressed }) => ({
-              width: 32,
-              height: 32,
-              borderRadius: 16,
+              width: 30,
+              height: 30,
+              borderRadius: 8,
               alignItems: 'center',
               justifyContent: 'center',
-              backgroundColor:
-                themeMode === 'dark' ? tokens.surface : tokens.chipFill,
+              backgroundColor: tokens.surface,
               borderWidth: 1,
-              borderColor:
-                themeMode === 'dark' ? tokens.surfaceBorder : tokens.chipBorder,
+              borderColor: tokens.surfaceBorder,
               opacity: pressed ? 0.8 : 1,
             })}
           >
             {themeMode === 'dark' ? (
-              <Sun size={15} color={tokens.accentText} strokeWidth={2.1} />
+              <Sun size={14} color={tokens.inkPrimary} strokeWidth={1.85} />
             ) : (
-              <Moon size={15} color={tokens.inkSecondary} strokeWidth={2.1} />
+              <Moon size={14} color={tokens.inkSecondary} strokeWidth={1.85} />
             )}
           </Pressable>
         </View>
@@ -243,15 +233,16 @@ export function AppHeader({ title, subtitle }: AppHeaderProps) {
             gap: 9,
           }}
         >
-          <SamayLogo size={28} />
+          <SamayLogo size={25} />
           <Text
             numberOfLines={1}
             style={{
               flex: 1,
               flexShrink: 1,
-              fontFamily: fonts.bodyBold,
-              fontSize: 23,
-              letterSpacing: -0.4,
+              fontFamily: fonts.displayBold,
+              fontSize: 21,
+              lineHeight: 27,
+              letterSpacing: -0.5,
               color: tokens.inkPrimary,
             }}
           >
@@ -264,7 +255,9 @@ export function AppHeader({ title, subtitle }: AppHeaderProps) {
             style={{
               flexShrink: 0,
               fontFamily: fonts.bodyMedium,
-              fontSize: 12,
+              fontSize: 11.5,
+              lineHeight: 16,
+              letterSpacing: -0.1,
               color: hasPublishRights ? tokens.accentText : tokens.inkMuted,
             }}
           >
@@ -280,19 +273,21 @@ export function AppHeader({ title, subtitle }: AppHeaderProps) {
             marginTop: 10,
             flexDirection: 'row',
             alignItems: 'center',
-            backgroundColor: tokens.inputFill,
-            borderRadius: 12,
+            backgroundColor: tokens.surface,
+            borderRadius: 8,
             borderWidth: 1,
-            borderColor: tokens.surfaceBorder,
-            paddingHorizontal: 12,
-            height: 44,
+            borderColor: searchFocused ? tokens.inkPrimary : tokens.surfaceBorder,
+            paddingHorizontal: 11,
+            height: 39,
             gap: 8,
           }}
         >
-          <Search size={15} color={tokens.inkMuted} strokeWidth={2} />
+          <Search size={14} color={tokens.inkMuted} strokeWidth={1.85} />
           <TextInput
             value={searchQuery}
             onChangeText={setSearchQuery}
+            onFocus={() => setSearchFocused(true)}
+            onBlur={() => setSearchFocused(false)}
             placeholder="Search courses, deadlines, PDFs..."
             placeholderTextColor={tokens.inkMuted}
             autoFocus
@@ -300,6 +295,7 @@ export function AppHeader({ title, subtitle }: AppHeaderProps) {
               flex: 1,
               fontFamily: fonts.bodyRegular,
               fontSize: 13.5,
+              lineHeight: 18,
               color: tokens.inkPrimary,
               paddingVertical: 0,
             }}

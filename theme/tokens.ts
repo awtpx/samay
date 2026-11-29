@@ -99,92 +99,92 @@ export interface AppThemeTokens {
 
 export const lightTheme: AppThemeTokens = {
   mode: 'light',
-  canvas: rootCssTokens.color16, // #F8F9FC
-  surface: rootCssTokens.color3, // #FFFFFF
-  surfaceElevated: rootCssTokens.color3, // #FFFFFF
-  surfaceBorder: rootCssTokens.color19, // #E6EAF0
-  chipFill: rootCssTokens.color49, // #EFF2F7
-  chipBorder: rootCssTokens.color46, // #12131714
-  inputFill: rootCssTokens.color49, // #EFF2F7
-  inkPrimary: rootCssTokens.color1, // #121317
-  inkBody: rootCssTokens.color4, // #3C4043
-  inkSecondary: rootCssTokens.color2, // #45474D
-  inkMuted: rootCssTokens.color8, // #5F6368
-  accent: rootCssTokens.color10, // #0C2F7B
-  accentInk: rootCssTokens.color3, // #FFFFFF
-  accentText: rootCssTokens.color10, // #0C2F7B
-  accentSoft: rootCssTokens.color43, // #0C2F7B1A
-  accentBorder: rootCssTokens.color29, // #0C2F7B38
-  heroBg: rootCssTokens.color10, // #0C2F7B
-  heroText: rootCssTokens.color3, // #FFFFFF
-  heroSubtext: rootCssTokens.color26, // #FFFFFFB8
-  heroBorder: '#1E469E',
-  heroChipBg: rootCssTokens.color34, // #FFFFFF1F
-  tabBarBg: rootCssTokens.color42, // #FFFFFFFA
-  tabBarBorder: rootCssTokens.color19, // #E6EAF0
-  overlayBackdrop: rootCssTokens.color36, // #0000004D
-  divider: rootCssTokens.color7, // #2122260F
+  canvas: '#FAFAFA',
+  surface: '#FFFFFF',
+  surfaceElevated: '#F4F4F5',
+  surfaceBorder: '#E4E4E7',
+  chipFill: '#F4F4F5',
+  chipBorder: '#E4E4E7',
+  inputFill: '#F4F4F5',
+  inkPrimary: '#0A0A0A',
+  inkBody: '#27272A',
+  inkSecondary: '#52525B',
+  inkMuted: '#666666',
+  accent: '#0070F3',
+  accentInk: '#FFFFFF',
+  accentText: '#0062D1',
+  accentSoft: '#0070F31A',
+  accentBorder: '#0070F33D',
+  heroBg: '#0A0A0A',
+  heroText: '#FFFFFF',
+  heroSubtext: '#A1A1AA',
+  heroBorder: '#27272A',
+  heroChipBg: '#FFFFFF1A',
+  tabBarBg: '#FAFAFAEB',
+  tabBarBorder: '#E4E4E7',
+  overlayBackdrop: '#0000004D',
+  divider: '#00000014',
   status: {
     completed: {
-      text: rootCssTokens.color22, // #188038
-      bg: '#1880381A',
-      border: '#18803833',
+      text: '#157A36',
+      bg: '#157A3614',
+      border: '#157A3633',
     },
     dueSoon: {
-      text: '#B45309',
-      bg: '#B453091A',
-      border: '#B4530933',
+      text: '#A15206',
+      bg: '#A1520614',
+      border: '#A1520633',
     },
     urgent: {
-      text: '#DC2626',
-      bg: '#DC26261A',
-      border: '#DC262633',
+      text: '#CE1E2D',
+      bg: '#CE1E2D14',
+      border: '#CE1E2D33',
     },
   },
 };
 
 export const darkTheme: AppThemeTokens = {
   mode: 'dark',
-  canvas: '#0B1120', // Midnight Blue
-  surface: '#121A2D',
-  surfaceElevated: '#1A243C',
-  surfaceBorder: '#243150',
-  chipFill: '#172139',
-  chipBorder: '#2A395B',
-  inputFill: '#0E1528',
-  inkPrimary: '#F8FAFC',
-  inkBody: '#CBD5E1',
-  inkSecondary: '#94A3B8',
-  inkMuted: '#64748B',
-  accent: '#0C2F7B', // Navy Blue
-  accentInk: '#FFFFFF',
-  accentText: '#70A0FF',
-  accentSoft: '#70A0FF24',
-  accentBorder: '#70A0FF52',
-  heroBg: '#0C2F7B',
-  heroText: '#FFFFFF',
-  heroSubtext: '#FFFFFFCC',
-  heroBorder: '#2D58B8',
-  heroChipBg: '#FFFFFF1F',
-  tabBarBg: '#0E1526FA',
-  tabBarBorder: '#243150',
-  overlayBackdrop: '#050914D4',
-  divider: '#94A3B81F',
+  canvas: '#000000',
+  surface: '#0A0A0A',
+  surfaceElevated: '#111111',
+  surfaceBorder: '#262626',
+  chipFill: '#141414',
+  chipBorder: '#262626',
+  inputFill: '#0A0A0A',
+  inkPrimary: '#FAFAFA',
+  inkBody: '#D4D4D8',
+  inkSecondary: '#A1A1AA',
+  inkMuted: '#888888',
+  accent: '#3291FF',
+  accentInk: '#000000',
+  accentText: '#3291FF',
+  accentSoft: '#3291FF24',
+  accentBorder: '#3291FF52',
+  heroBg: '#0A0A0A',
+  heroText: '#FAFAFA',
+  heroSubtext: '#A1A1AA',
+  heroBorder: '#262626',
+  heroChipBg: '#FFFFFF14',
+  tabBarBg: '#0A0A0AEB',
+  tabBarBorder: '#262626',
+  overlayBackdrop: '#000000D9',
+  divider: '#FFFFFF1A',
   status: {
     completed: {
-      text: '#34D399',
-      bg: '#34D39920',
-      border: '#34D3994D',
+      text: '#46E29B',
+      bg: '#46E29B1F',
+      border: '#46E29B47',
     },
     dueSoon: {
-      text: '#FACC15',
-      bg: '#FACC1520',
-      border: '#FACC154D',
+      text: '#F5A623',
+      bg: '#F5A6231F',
+      border: '#F5A62347',
     },
     urgent: {
-      text: '#FB7185',
-      bg: '#FB718520',
-      border: '#FB71854D',
+      text: '#FF6166',
+      bg: '#FF61661F',
+      border: '#FF616647',
     },
   },
 };
@@ -211,7 +211,29 @@ export interface AppFontSet {
   bodyRegular: string;
   bodyMedium: string;
   bodyBold: string;
+  monoRegular: string;
+  monoMedium: string;
 }
+
+const MONO_REGULAR =
+  Platform.select({
+    web: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+    ios: 'Menlo-Regular',
+    android: 'monospace',
+    default: 'monospace',
+  }) ?? 'monospace';
+
+const MONO_MEDIUM =
+  Platform.select({
+    web: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+    ios: 'Menlo-Bold',
+    android: 'monospace',
+    default: 'monospace',
+  }) ?? 'monospace';
+
+export const TABULAR_NUMS = {
+  fontVariant: ['tabular-nums'] as const,
+};
 
 export interface FontPresetMeta {
   id: AppFontPresetId;
@@ -229,11 +251,13 @@ export const FONT_PRESETS: FontPresetMeta[] = [
     sampleText: 'Deadlines, lectures, and notes stay crisp.',
     fonts: {
       displayMedium: 'Montserrat_500Medium',
-      displaySemiBold: 'Montserrat_500Medium',
-      displayBold: 'Montserrat_600SemiBold',
+      displaySemiBold: 'Montserrat_600SemiBold',
+      displayBold: 'Montserrat_700Bold',
       bodyRegular: 'Montserrat_400Regular',
       bodyMedium: 'Montserrat_500Medium',
       bodyBold: 'Montserrat_600SemiBold',
+      monoRegular: MONO_REGULAR,
+      monoMedium: MONO_MEDIUM,
     },
   },
   {
@@ -247,7 +271,9 @@ export const FONT_PRESETS: FontPresetMeta[] = [
       displayBold: 'DMSans_700Bold',
       bodyRegular: 'DMSans_400Regular',
       bodyMedium: 'DMSans_500Medium',
-      bodyBold: 'DMSans_700Bold',
+      bodyBold: 'DMSans_600SemiBold',
+      monoRegular: MONO_REGULAR,
+      monoMedium: MONO_MEDIUM,
     },
   },
   {
@@ -261,7 +287,9 @@ export const FONT_PRESETS: FontPresetMeta[] = [
       displayBold: 'SpaceGrotesk_700Bold',
       bodyRegular: 'SpaceGrotesk_400Regular',
       bodyMedium: 'SpaceGrotesk_500Medium',
-      bodyBold: 'SpaceGrotesk_700Bold',
+      bodyBold: 'SpaceGrotesk_600SemiBold',
+      monoRegular: MONO_REGULAR,
+      monoMedium: MONO_MEDIUM,
     },
   },
   {
@@ -312,6 +340,8 @@ export const FONT_PRESETS: FontPresetMeta[] = [
           android: 'sans-serif-medium',
           default: 'sans-serif',
         }) ?? 'sans-serif',
+      monoRegular: MONO_REGULAR,
+      monoMedium: MONO_MEDIUM,
     },
   },
   {
@@ -362,6 +392,8 @@ export const FONT_PRESETS: FontPresetMeta[] = [
           android: 'sans-serif-medium',
           default: 'sans-serif',
         }) ?? 'sans-serif',
+      monoRegular: MONO_REGULAR,
+      monoMedium: MONO_MEDIUM,
     },
   },
   {
@@ -393,25 +425,27 @@ export const FONT_PRESETS: FontPresetMeta[] = [
         }) ?? 'sans-serif',
       bodyRegular:
         Platform.select({
-          web: '"SF Pro Display", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif',
+          web: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif',
           ios: 'System',
           android: 'sans-serif',
           default: 'sans-serif',
         }) ?? 'sans-serif',
       bodyMedium:
         Platform.select({
-          web: '"SF Pro Display", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif',
+          web: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif',
           ios: 'System',
           android: 'sans-serif-medium',
           default: 'sans-serif',
         }) ?? 'sans-serif',
       bodyBold:
         Platform.select({
-          web: '"SF Pro Display", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif',
+          web: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif',
           ios: 'System',
           android: 'sans-serif-medium',
           default: 'sans-serif',
         }) ?? 'sans-serif',
+      monoRegular: MONO_REGULAR,
+      monoMedium: MONO_MEDIUM,
     },
   },
   {
@@ -462,6 +496,8 @@ export const FONT_PRESETS: FontPresetMeta[] = [
           android: 'serif',
           default: 'serif',
         }) ?? 'serif',
+      monoRegular: MONO_REGULAR,
+      monoMedium: MONO_MEDIUM,
     },
   },
   {
@@ -512,6 +548,8 @@ export const FONT_PRESETS: FontPresetMeta[] = [
           android: 'serif',
           default: 'serif',
         }) ?? 'serif',
+      monoRegular: MONO_REGULAR,
+      monoMedium: MONO_MEDIUM,
     },
   },
 ];
@@ -730,25 +768,25 @@ export function buildThemeTokens(
 
   const surfaceBorder = customBackground
     ? hasLightBg
-      ? mixHex(canvas, '#0F172A', 0.13)
+      ? mixHex(canvas, '#0A0A0A', 0.12)
       : mixHex(canvas, '#FFFFFF', 0.14)
     : base.surfaceBorder;
 
   const chipFill = customBackground
     ? hasLightBg
-      ? mixHex(canvas, '#0F172A', 0.06)
-      : mixHex(canvas, '#FFFFFF', 0.09)
+      ? mixHex(canvas, '#0A0A0A', 0.05)
+      : mixHex(canvas, '#FFFFFF', 0.08)
     : base.chipFill;
 
   const chipBorder = customBackground
     ? hasLightBg
-      ? mixHex(canvas, '#0F172A', 0.11)
-      : mixHex(canvas, '#FFFFFF', 0.16)
+      ? mixHex(canvas, '#0A0A0A', 0.11)
+      : mixHex(canvas, '#FFFFFF', 0.15)
     : base.chipBorder;
 
   const inputFill = customBackground
     ? hasLightBg
-      ? mixHex(canvas, '#0F172A', 0.045)
+      ? mixHex(canvas, '#0A0A0A', 0.045)
       : mixHex(canvas, '#FFFFFF', 0.04)
     : base.inputFill;
 
@@ -762,23 +800,23 @@ export function buildThemeTokens(
 
   const inkPrimary = customBackground
     ? hasLightBg
-      ? '#121317'
-      : '#FFFFFF'
+      ? '#0A0A0A'
+      : '#FAFAFA'
     : base.inkPrimary;
   const inkBody = customBackground
     ? hasLightBg
-      ? '#3C4043'
+      ? '#27272A'
       : '#D4D4D8'
     : base.inkBody;
   const inkSecondary = customBackground
     ? hasLightBg
-      ? '#45474D'
+      ? '#52525B'
       : '#A1A1AA'
     : base.inkSecondary;
   const inkMuted = customBackground
     ? hasLightBg
-      ? '#5F6368'
-      : '#71717A'
+      ? '#666666'
+      : '#888888'
     : base.inkMuted;
 
   // Hero banner highlights the primary accent cleanly with contrast-safe typography

@@ -153,7 +153,12 @@ export async function readAuthVaultRecord(): Promise<AuthVaultRecord | null> {
     const jsonText = isEncrypted
       ? await decryptVaultPayload(raw.slice(ENC_PREFIX.length))
       : raw;
-    if (!jsonText) return null;
+    if (!jsonText) {
+      if (isEncrypted) {
+        await AsyncStorage.removeItem(AUTH_VAULT_KEY).catch(() => {});
+      }
+      return null;
+    }
     const parsed = JSON.parse(jsonText) as Partial<AuthVaultRecord>;
     if (!parsed || typeof parsed.userId !== 'string' || !parsed.userId.trim()) {
       return null;
@@ -161,7 +166,12 @@ export async function readAuthVaultRecord(): Promise<AuthVaultRecord | null> {
     const record: AuthVaultRecord = {
       userId: parsed.userId.trim(),
       email: typeof parsed.email === 'string' ? parsed.email.trim() : '',
-      password: typeof parsed.password === 'string' ? parsed.password : undefined,
+      password:
+        Platform.OS === 'web'
+          ? undefined
+          : typeof parsed.password === 'string'
+            ? parsed.password
+            : undefined,
       accessToken:
         typeof parsed.accessToken === 'string' ? parsed.accessToken : undefined,
       refreshToken:
@@ -184,7 +194,11 @@ export async function writeAuthVaultRecord(
 ): Promise<void> {
   try {
     if (!record.userId?.trim()) return;
-    const serialized = await encryptVaultPayload(JSON.stringify(record));
+    const sanitizedRecord: AuthVaultRecord =
+      Platform.OS === 'web'
+        ? { ...record, password: undefined }
+        : record;
+    const serialized = await encryptVaultPayload(JSON.stringify(sanitizedRecord));
     await Promise.all([
       AsyncStorage.setItem(AUTH_VAULT_KEY, serialized),
       writeLastActiveUserId(record.userId.trim()),
@@ -204,17 +218,38 @@ export async function updateAuthVaultSession(session: {
   try {
     const existing = await readAuthVaultRecord();
     const sameUser = existing && existing.userId === session.user.id;
+    const nextEmail =
+      session.user.email?.trim() || (sameUser ? existing.email : '') || '';
+    const nextAccess =
+      session.access_token || (sameUser ? existing.accessToken : undefined);
+    const nextRefresh =
+      session.refresh_token || (sameUser ? existing.refreshToken : undefined);
+    const nextExpires =
+      session.expires_at ?? (sameUser ? existing.expiresAt : undefined);
+    const hasLegacyWebPassword =
+      Platform.OS === 'web' && typeof existing?.password === 'string';
+    if (
+      sameUser &&
+      !hasLegacyWebPassword &&
+      existing.email === nextEmail &&
+      existing.accessToken === nextAccess &&
+      existing.refreshToken === nextRefresh &&
+      existing.expiresAt === nextExpires
+    ) {
+      return;
+    }
     const next: AuthVaultRecord = {
       userId: session.user.id,
-      email:
-        session.user.email?.trim() || (sameUser ? existing.email : '') || '',
-      password: sameUser ? existing.password : undefined,
-      accessToken:
-        session.access_token || (sameUser ? existing.accessToken : undefined),
-      refreshToken:
-        session.refresh_token || (sameUser ? existing.refreshToken : undefined),
-      expiresAt:
-        session.expires_at ?? (sameUser ? existing.expiresAt : undefined),
+      email: nextEmail,
+      password:
+        Platform.OS === 'web'
+          ? undefined
+          : sameUser
+            ? existing.password
+            : undefined,
+      accessToken: nextAccess,
+      refreshToken: nextRefresh,
+      expiresAt: nextExpires,
       savedAt: Date.now(),
     };
     await writeAuthVaultRecord(next);

@@ -197,6 +197,15 @@ export const CUE_EXTRACTOR_SCRIPT = `
     );
   }
 
+  function isChristUniversityHost(hostLower) {
+    var proto = String(window.location.protocol || '').toLowerCase();
+    return (
+      proto === 'https:' &&
+      (hostLower === 'cue.christuniversity.in' ||
+        hostLower.endsWith('.christuniversity.in'))
+    );
+  }
+
   function isCloudflareOrAuthPage() {
     var hostLower = String(window.location.hostname || '').toLowerCase();
     var urlLower = String(window.location.href || '').toLowerCase();
@@ -209,7 +218,7 @@ export const CUE_EXTRACTOR_SCRIPT = `
     if (
       hostLower.indexOf('accounts.google.') !== -1 ||
       hostLower.indexOf('login.microsoftonline.') !== -1 ||
-      hostLower.indexOf('christuniversity.in') === -1
+      !isChristUniversityHost(hostLower)
     ) {
       return 'auth_required';
     }
@@ -1016,7 +1025,7 @@ export const CUE_EXTRACTOR_SCRIPT = `
     function captureCurrentInputs() {
       try {
         var hostLower = String(window.location.hostname || '').toLowerCase();
-        if (hostLower.indexOf('christuniversity.in') === -1) return;
+        if (!isChristUniversityHost(hostLower)) return;
         var found = findLoginElements();
         if (!found) return;
         var u = String(found.userInput.value || '').trim();
@@ -1046,7 +1055,7 @@ export const CUE_EXTRACTOR_SCRIPT = `
   window.__samayFillCueCredentials = function (username, password, autoSubmit) {
     try {
       var hostLower = String(window.location.hostname || '').toLowerCase();
-      if (hostLower.indexOf('christuniversity.in') === -1) return false;
+      if (!isChristUniversityHost(hostLower)) return false;
       var challengeActive = hasChallengeOrAntiBot();
       var found = findLoginElements();
       if (!found) {

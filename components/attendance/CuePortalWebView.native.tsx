@@ -106,9 +106,25 @@ export const CuePortalWebView = forwardRef<
     },
   }));
 
+  const isCuePortalOrigin = (rawUrl?: string | null): boolean => {
+    if (!rawUrl || typeof rawUrl !== 'string') return false;
+    try {
+      const parsed = new URL(rawUrl);
+      const host = parsed.hostname.toLowerCase();
+      return (
+        parsed.protocol === 'https:' &&
+        (host === 'cue.christuniversity.in' || host.endsWith('.christuniversity.in'))
+      );
+    } catch {
+      return false;
+    }
+  };
+
   const handleMessage = (event: WebViewMessageEvent) => {
     if (!mountedRef.current) return;
     try {
+      const sourceUrl = event.nativeEvent?.url || '';
+      const onTrustedCueOrigin = isCuePortalOrigin(sourceUrl);
       const parsed = JSON.parse(
         event.nativeEvent.data
       ) as CueWebViewBridgeMessage;
@@ -116,7 +132,7 @@ export const CuePortalWebView = forwardRef<
       if (!parsed || typeof parsed !== 'object') return;
 
       if (parsed.type === 'CUE_CREDENTIAL_CAPTURE') {
-        if (parsed.username?.trim() && parsed.password) {
+        if (onTrustedCueOrigin && parsed.username?.trim() && parsed.password) {
           capturedCredsRef.current = {
             username: parsed.username.trim(),
             password: parsed.password,
@@ -137,6 +153,7 @@ export const CuePortalWebView = forwardRef<
         hasLoadedOnceRef.current = true;
         if (parsed.status === 'cloudflare_check') {
           if (
+            onTrustedCueOrigin &&
             !silent &&
             savedCredentials?.username &&
             savedCredentials?.password &&
@@ -154,6 +171,7 @@ export const CuePortalWebView = forwardRef<
           }
         } else if (parsed.status === 'auth_required') {
           if (
+            onTrustedCueOrigin &&
             savedCredentials?.username &&
             savedCredentials?.password &&
             autoLoginSubmittedAtRef.current === null
@@ -194,6 +212,7 @@ export const CuePortalWebView = forwardRef<
       }
 
       if (parsed.type === 'ATTENDANCE_DATA') {
+        if (!onTrustedCueOrigin) return;
         hasLoadedOnceRef.current = true;
         if (silent) {
           try {
@@ -246,10 +265,10 @@ export const CuePortalWebView = forwardRef<
         setSupportMultipleWindows={false}
         javaScriptCanOpenWindowsAutomatically
         androidLayerType={silent ? 'software' : 'hardware'}
-        mixedContentMode="compatibility"
-        originWhitelist={['https://*', 'http://*']}
+        mixedContentMode="never"
+        originWhitelist={['https://*']}
         onShouldStartLoadWithRequest={(request) =>
-          /^https?:\/\//i.test(request.url) || request.url === 'about:blank'
+          /^https:\/\//i.test(request.url) || request.url === 'about:blank'
         }
         injectedJavaScript={CUE_EXTRACTOR_SCRIPT}
         onLoadStart={() => {

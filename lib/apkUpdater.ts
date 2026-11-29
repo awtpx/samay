@@ -37,24 +37,25 @@ const TRUSTED_APK_HOSTS = new Set([
   'ynqykzhfetywtfekjgri.supabase.co',
 ]);
 
-const SUPABASE_HOST_SUFFIX = '.supabase.co';
-
-function isTrustedApkHost(hostname: string): boolean {
+function isTrustedApkHost(hostname: string, pathAndQuery: string): boolean {
   const normalized = hostname.trim().toLowerCase().replace(/\.+$/, '');
-  if (!normalized) return false;
-  if (TRUSTED_APK_HOSTS.has(normalized)) return true;
-  return (
-    normalized.endsWith(SUPABASE_HOST_SUFFIX) &&
-    normalized.length > SUPABASE_HOST_SUFFIX.length
-  );
+  if (!normalized || !TRUSTED_APK_HOSTS.has(normalized)) return false;
+  if (normalized === 'github.com') {
+    const pathname = pathAndQuery.split('?')[0] ?? '';
+    const segments = pathname.split('/');
+    if (segments.includes('..') || segments.includes('.')) return false;
+    return /^\/awtpx\/samay(\/|$)/i.test(pathAndQuery);
+  }
+  return true;
 }
 
 function isTrustedHttpsApkHostUrl(rawUrl: string): boolean {
   const trimmed = rawUrl.trim();
-  const match = trimmed.match(/^https:\/\/([^/?#]+)(?:[/?#].*)?$/i);
+  const match = trimmed.match(/^https:\/\/([^/?#]+)(\/[^#]*)?(?:#.*)?$/i);
   if (!match) return false;
 
   const authority = match[1];
+  const pathAndQuery = match[2] ?? '/';
   if (authority.includes('@')) return false;
 
   const colonIdx = authority.indexOf(':');
@@ -63,7 +64,7 @@ function isTrustedHttpsApkHostUrl(rawUrl: string): boolean {
   const port = colonIdx >= 0 ? authority.slice(colonIdx + 1) : '';
   if (port && port !== '443') return false;
 
-  return isTrustedApkHost(hostname);
+  return isTrustedApkHost(hostname, pathAndQuery);
 }
 
 export function isDirectApkDownloadUrl(url: string): boolean {

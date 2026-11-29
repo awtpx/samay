@@ -1547,6 +1547,7 @@ export function sanitizeRemoteHttpUrl(raw?: string | null): string | undefined {
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
       return undefined;
     }
+    if (parsed.username || parsed.password) return undefined;
     if (!parsed.hostname) return undefined;
     return parsed.toString();
   } catch {

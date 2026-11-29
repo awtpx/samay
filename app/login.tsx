@@ -39,6 +39,7 @@ export default function LoginScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [focusedField, setFocusedField] = useState<'email' | 'password' | 'reset' | null>(null);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -282,11 +283,11 @@ export default function LoginScreen() {
                     flexDirection: 'row',
                     alignItems: 'center',
                     backgroundColor: tokens.inputFill,
-                    borderRadius: 12,
+                    borderRadius: 10,
                     borderWidth: 1,
-                    borderColor: tokens.surfaceBorder,
+                    borderColor: focusedField === 'reset' ? tokens.inkPrimary : tokens.surfaceBorder,
                     paddingHorizontal: 12,
-                    height: 46,
+                    height: 44,
                     gap: 8,
                   }}
                 >
@@ -294,6 +295,8 @@ export default function LoginScreen() {
                   <TextInput
                     value={resetEmail}
                     onChangeText={setResetEmail}
+                    onFocus={() => setFocusedField('reset')}
+                    onBlur={() => setFocusedField((prev) => (prev === 'reset' ? null : prev))}
                     autoCapitalize="none"
                     autoCorrect={false}
                     keyboardType="email-address"
@@ -317,11 +320,9 @@ export default function LoginScreen() {
                 disabled={resetLoading}
                 accessibilityRole="button"
                 style={({ pressed }) => ({
-                  height: 48,
-                  borderRadius: 14,
-                  backgroundColor: tokens.accent,
-                  borderWidth: 1,
-                  borderColor: tokens.accentBorder,
+                  height: 46,
+                  borderRadius: 10,
+                  backgroundColor: tokens.inkPrimary,
                   flexDirection: 'row',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -330,13 +331,13 @@ export default function LoginScreen() {
                 })}
               >
                 {resetLoading ? (
-                  <ActivityIndicator color={tokens.accentInk} />
+                  <ActivityIndicator color={tokens.canvas} />
                 ) : (
                   <Text
                     style={{
                       fontFamily: fonts.bodyBold,
                       fontSize: 14.5,
-                      color: tokens.accentInk,
+                      color: tokens.canvas,
                     }}
                   >
                     Send Reset Link
@@ -352,10 +353,10 @@ export default function LoginScreen() {
                 accessibilityRole="button"
                 style={({ pressed }) => ({
                   minHeight: 44,
-                  borderRadius: 12,
-                  backgroundColor: tokens.chipFill,
+                  borderRadius: 10,
+                  backgroundColor: tokens.surface,
                   borderWidth: 1,
-                  borderColor: tokens.chipBorder,
+                  borderColor: tokens.surfaceBorder,
                   alignItems: 'center',
                   justifyContent: 'center',
                   opacity: pressed ? 0.85 : 1,
@@ -376,10 +377,10 @@ export default function LoginScreen() {
           <View
             style={{
               backgroundColor: tokens.surface,
-              borderRadius: 20,
+              borderRadius: 12,
               borderWidth: 1,
               borderColor: tokens.surfaceBorder,
-              padding: 18,
+              padding: 20,
               gap: 14,
             }}
           >
@@ -389,7 +390,7 @@ export default function LoginScreen() {
                   backgroundColor: tokens.status.urgent.bg,
                   borderColor: tokens.status.urgent.border,
                   borderWidth: 1,
-                  borderRadius: 12,
+                  borderRadius: 10,
                   padding: 10,
                 }}
               >
@@ -420,11 +421,11 @@ export default function LoginScreen() {
                   flexDirection: 'row',
                   alignItems: 'center',
                   backgroundColor: tokens.inputFill,
-                  borderRadius: 12,
+                  borderRadius: 10,
                   borderWidth: 1,
-                  borderColor: tokens.surfaceBorder,
+                  borderColor: focusedField === 'email' ? tokens.inkPrimary : tokens.surfaceBorder,
                   paddingHorizontal: 12,
-                  height: 46,
+                  height: 44,
                   gap: 8,
                 }}
               >
@@ -432,6 +433,8 @@ export default function LoginScreen() {
                 <TextInput
                   value={email}
                   onChangeText={setEmail}
+                  onFocus={() => setFocusedField('email')}
+                  onBlur={() => setFocusedField((prev) => (prev === 'email' ? null : prev))}
                   autoCapitalize="none"
                   autoCorrect={false}
                   keyboardType="default"
@@ -486,11 +489,11 @@ export default function LoginScreen() {
                   flexDirection: 'row',
                   alignItems: 'center',
                   backgroundColor: tokens.inputFill,
-                  borderRadius: 12,
+                  borderRadius: 10,
                   borderWidth: 1,
-                  borderColor: tokens.surfaceBorder,
+                  borderColor: focusedField === 'password' ? tokens.inkPrimary : tokens.surfaceBorder,
                   paddingHorizontal: 12,
-                  height: 46,
+                  height: 44,
                   gap: 8,
                 }}
               >
@@ -498,6 +501,8 @@ export default function LoginScreen() {
                 <TextInput
                   value={password}
                   onChangeText={setPassword}
+                  onFocus={() => setFocusedField('password')}
+                  onBlur={() => setFocusedField((prev) => (prev === 'password' ? null : prev))}
                   secureTextEntry={!showPassword}
                   returnKeyType="go"
                   onSubmitEditing={handleLogin}
@@ -532,11 +537,9 @@ export default function LoginScreen() {
               onPress={handleLogin}
               disabled={loading}
               style={({ pressed }) => ({
-                height: 48,
-                borderRadius: 14,
-                backgroundColor: tokens.accent,
-                borderWidth: 1,
-                borderColor: tokens.accentBorder,
+                height: 46,
+                borderRadius: 10,
+                backgroundColor: tokens.inkPrimary,
                 flexDirection: 'row',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -546,19 +549,19 @@ export default function LoginScreen() {
               })}
             >
               {loading ? (
-                <ActivityIndicator color={tokens.accentInk} />
+                <ActivityIndicator color={tokens.canvas} />
               ) : (
                 <>
                   <Text
                     style={{
                       fontFamily: fonts.bodyBold,
                       fontSize: 14.5,
-                      color: tokens.accentInk,
+                      color: tokens.canvas,
                     }}
                   >
                     Sign In
                   </Text>
-                  <ArrowRight size={16} color={tokens.accentInk} />
+                  <ArrowRight size={16} color={tokens.canvas} />
                 </>
               )}
             </Pressable>
@@ -566,13 +569,13 @@ export default function LoginScreen() {
             <Pressable
               onPress={() => router.push('/register')}
               style={({ pressed }) => ({
-                minHeight: 48,
+                minHeight: 46,
                 paddingHorizontal: 16,
-                paddingVertical: 12,
-                borderRadius: 12,
-                backgroundColor: tokens.chipFill,
+                paddingVertical: 11,
+                borderRadius: 10,
+                backgroundColor: tokens.surface,
                 borderWidth: 1,
-                borderColor: tokens.chipBorder,
+                borderColor: tokens.surfaceBorder,
                 alignItems: 'center',
                 justifyContent: 'center',
                 opacity: pressed ? 0.85 : 1,

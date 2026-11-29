@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -23,7 +23,8 @@ import {
   Trash2,
 } from 'lucide-react-native';
 import { RoomMessage } from '@/constants/mockData';
-import { useApp } from '@/context/AppContext';
+import { NetworkStatusDot } from '@/components/NetworkStatusDot';
+import { useApp, useThemeState } from '@/context/AppContext';
 import {
   deleteRoomMessageRemote,
   fetchRoomMessagesRemote,
@@ -38,6 +39,103 @@ function formatMessageTime(iso: string): string {
   if (!Number.isFinite(d.getTime())) return '';
   return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
+
+const ChatMessageRow = memo(function ChatMessageRow({
+  item,
+  isMine,
+  canDelete,
+  onDelete,
+}: {
+  item: RoomMessage;
+  isMine: boolean;
+  canDelete: boolean;
+  onDelete: (msg: RoomMessage) => void;
+}) {
+  const { fonts, tokens } = useThemeState();
+  return (
+    <View
+      style={{
+        alignSelf: isMine ? 'flex-end' : 'flex-start',
+        maxWidth: '84%',
+        gap: 4,
+      }}
+    >
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: isMine ? 'flex-end' : 'flex-start',
+          gap: 5,
+        }}
+      >
+        <Text
+          style={{
+            fontFamily: fonts.bodyBold,
+            fontSize: 11,
+            color: tokens.inkSecondary,
+          }}
+        >
+          {isMine ? 'You' : item.senderName}
+        </Text>
+        {item.senderRole === 'admin' ? (
+          <ShieldCheck size={11} color={tokens.accent} />
+        ) : item.senderRole === 'cr_faculty' ? (
+          <Crown size={11} color={tokens.status.dueSoon.text} />
+        ) : null}
+        <Text
+          style={{
+            fontFamily: fonts.bodyRegular,
+            fontSize: 10,
+            color: tokens.inkMuted,
+          }}
+        >
+          {formatMessageTime(item.createdAt)}
+        </Text>
+      </View>
+
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'flex-end',
+          gap: 6,
+          backgroundColor: isMine ? tokens.inkPrimary : tokens.surface,
+          borderColor: isMine ? tokens.inkPrimary : tokens.surfaceBorder,
+          borderWidth: 1,
+          borderRadius: 12,
+          borderBottomRightRadius: isMine ? 4 : 12,
+          borderBottomLeftRadius: isMine ? 12 : 4,
+          paddingHorizontal: 13,
+          paddingVertical: 9,
+        }}
+      >
+        <Text
+          style={{
+            fontFamily: fonts.bodyRegular,
+            fontSize: 13.5,
+            lineHeight: 19,
+            color: isMine ? tokens.canvas : tokens.inkPrimary,
+            flexShrink: 1,
+          }}
+        >
+          {item.body}
+        </Text>
+        {canDelete ? (
+          <Pressable
+            onPress={() => onDelete(item)}
+            hitSlop={8}
+            accessibilityLabel="Delete message"
+            style={{ opacity: 0.7, paddingLeft: 4 }}
+          >
+            <Trash2
+              size={12}
+              color={isMine ? tokens.canvas : tokens.inkMuted}
+            />
+          </Pressable>
+        ) : null}
+      </View>
+    </View>
+  );
+});
 
 export default function RoomChatScreen() {
   const {
@@ -227,21 +325,91 @@ export default function RoomChatScreen() {
     }
   };
 
-  const handleDelete = async (msg: RoomMessage) => {
-    const canDelete =
-      role === 'admin' ||
-      msg.senderId === profile.id ||
-      (role === 'cr_faculty' && msg.roomId === profile.roomId);
-    if (!canDelete) return;
-    triggerSelectionHaptic();
-    setMessages((prev) => prev.filter((m) => m.id !== msg.id));
-    try {
-      await deleteRoomMessageRemote(msg.id);
-      showToast('Message removed.');
-    } catch {
-      void loadMessages();
+  const handleDelete = useCallback(
+    async (msg: RoomMessage) => {
+      const canDelete =
+        role === 'admin' ||
+        msg.senderId === profile.id ||
+        (role === 'cr_faculty' && msg.roomId === profile.roomId);
+      if (!canDelete) return;
+      triggerSelectionHaptic();
+      setMessages((prev) => prev.filter((m) => m.id !== msg.id));
+      try {
+        await deleteRoomMessageRemote(msg.id);
+        showToast('Message removed.');
+      } catch {
+        void loadMessages();
+      }
+    },
+    [loadMessages, profile.id, profile.roomId, role, showToast]
+  );
+
+  const keyExtractor = useCallback((item: RoomMessage) => item.id, []);
+
+  const handleContentSizeChange = useCallback(() => {
+    if (messages.length > 0) {
+      listRef.current?.scrollToEnd({ animated: false });
     }
-  };
+  }, [messages.length]);
+
+  const emptyComponent = useMemo(
+    () => (
+      <View style={{ alignItems: 'center', gap: 8, paddingHorizontal: 24 }}>
+        <View
+          style={{
+            width: 48,
+            height: 48,
+            borderRadius: 16,
+            backgroundColor: tokens.accentSoft,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <MessageCircle size={22} color={tokens.accentText} />
+        </View>
+        <Text
+          style={{
+            fontFamily: fonts.displaySemiBold,
+            fontSize: 15,
+            color: tokens.inkPrimary,
+            textAlign: 'center',
+          }}
+        >
+          Start the conversation
+        </Text>
+        <Text
+          style={{
+            fontFamily: fonts.bodyRegular,
+            fontSize: 12.5,
+            color: tokens.inkMuted,
+            textAlign: 'center',
+          }}
+        >
+          Ask questions, share reminders, or coordinate with your class room members.
+        </Text>
+      </View>
+    ),
+    [fonts.bodyRegular, fonts.displaySemiBold, tokens.accentSoft, tokens.accentText, tokens.inkMuted, tokens.inkPrimary]
+  );
+
+  const renderMessageItem = useCallback(
+    ({ item }: { item: RoomMessage }) => {
+      const isMine = item.senderId === profile.id;
+      const canDelete =
+        role === 'admin' ||
+        isMine ||
+        (role === 'cr_faculty' && item.roomId === profile.roomId);
+      return (
+        <ChatMessageRow
+          item={item}
+          isMine={isMine}
+          canDelete={canDelete}
+          onDelete={(msg) => void handleDelete(msg)}
+        />
+      );
+    },
+    [handleDelete, profile.id, profile.roomId, role]
+  );
 
   const handleResetConversation = async () => {
     if (role !== 'admin' || !activeRoomId || resetting) return;
@@ -288,13 +456,14 @@ export default function RoomChatScreen() {
         }}
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+          <NetworkStatusDot size={8} />
           <Pressable
             onPress={() => router.back()}
             accessibilityLabel="Back to members"
             style={({ pressed }) => ({
-              width: 36,
-              height: 36,
-              borderRadius: 11,
+              width: 34,
+              height: 34,
+              borderRadius: 9,
               backgroundColor: tokens.chipFill,
               borderWidth: 1,
               borderColor: tokens.chipBorder,
@@ -303,9 +472,9 @@ export default function RoomChatScreen() {
               opacity: pressed ? 0.78 : 1,
             })}
           >
-            <ArrowLeft size={18} color={tokens.inkPrimary} />
+            <ArrowLeft size={16} color={tokens.inkPrimary} />
           </Pressable>
-          <View style={{ flex: 1 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
             <Text
               numberOfLines={1}
               style={{
@@ -487,7 +656,11 @@ export default function RoomChatScreen() {
           <FlatList
             ref={listRef}
             data={messages}
-            keyExtractor={(item) => item.id}
+            keyExtractor={keyExtractor}
+            initialNumToRender={15}
+            maxToRenderPerBatch={10}
+            windowSize={7}
+            removeClippedSubviews
             contentContainerStyle={{
               paddingHorizontal: 14,
               paddingVertical: 14,
@@ -495,140 +668,9 @@ export default function RoomChatScreen() {
               flexGrow: 1,
               justifyContent: messages.length === 0 ? 'center' : undefined,
             }}
-            onContentSizeChange={() => {
-              if (messages.length > 0) {
-                listRef.current?.scrollToEnd({ animated: false });
-              }
-            }}
-            ListEmptyComponent={
-              <View style={{ alignItems: 'center', gap: 8, paddingHorizontal: 24 }}>
-                <View
-                  style={{
-                    width: 48,
-                    height: 48,
-                    borderRadius: 16,
-                    backgroundColor: tokens.accentSoft,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <MessageCircle size={22} color={tokens.accentText} />
-                </View>
-                <Text
-                  style={{
-                    fontFamily: fonts.displaySemiBold,
-                    fontSize: 15,
-                    color: tokens.inkPrimary,
-                    textAlign: 'center',
-                  }}
-                >
-                  Start the conversation
-                </Text>
-                <Text
-                  style={{
-                    fontFamily: fonts.bodyRegular,
-                    fontSize: 12.5,
-                    color: tokens.inkMuted,
-                    textAlign: 'center',
-                  }}
-                >
-                  Ask questions, share reminders, or coordinate with your class room members.
-                </Text>
-              </View>
-            }
-            renderItem={({ item }) => {
-              const isMine = item.senderId === profile.id;
-              const canDelete =
-                role === 'admin' ||
-                isMine ||
-                (role === 'cr_faculty' && item.roomId === profile.roomId);
-
-              return (
-                <View
-                  style={{
-                    alignSelf: isMine ? 'flex-end' : 'flex-start',
-                    maxWidth: '84%',
-                    gap: 4,
-                  }}
-                >
-                  <View
-                    style={{
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      justifyContent: isMine ? 'flex-end' : 'flex-start',
-                      gap: 5,
-                    }}
-                  >
-                    <Text
-                      style={{
-                        fontFamily: fonts.bodyBold,
-                        fontSize: 11,
-                        color: tokens.inkSecondary,
-                      }}
-                    >
-                      {isMine ? 'You' : item.senderName}
-                    </Text>
-                    {item.senderRole === 'admin' ? (
-                      <ShieldCheck size={11} color={tokens.accent} />
-                    ) : item.senderRole === 'cr_faculty' ? (
-                      <Crown size={11} color={tokens.status.dueSoon.text} />
-                    ) : null}
-                    <Text
-                      style={{
-                        fontFamily: fonts.bodyRegular,
-                        fontSize: 10,
-                        color: tokens.inkMuted,
-                      }}
-                    >
-                      {formatMessageTime(item.createdAt)}
-                    </Text>
-                  </View>
-
-                  <View
-                    style={{
-                      flexDirection: 'row',
-                      alignItems: 'flex-end',
-                      gap: 6,
-                      backgroundColor: isMine ? tokens.accent : tokens.surface,
-                      borderColor: isMine ? tokens.accent : tokens.surfaceBorder,
-                      borderWidth: 1,
-                      borderRadius: 15,
-                      borderBottomRightRadius: isMine ? 4 : 15,
-                      borderBottomLeftRadius: isMine ? 15 : 4,
-                      paddingHorizontal: 13,
-                      paddingVertical: 9,
-                    }}
-                  >
-                    <Text
-                      style={{
-                        fontFamily: fonts.bodyRegular,
-                        fontSize: 13.5,
-                        lineHeight: 19,
-                        color: isMine ? tokens.accentInk : tokens.inkPrimary,
-                        flexShrink: 1,
-                      }}
-                    >
-                      {item.body}
-                    </Text>
-                    {canDelete ? (
-                      <Pressable
-                        onPress={() => void handleDelete(item)}
-                        hitSlop={8}
-                        accessibilityLabel="Delete message"
-                        style={{ opacity: 0.7, paddingLeft: 4 }}
-                      >
-                        <Trash2
-                          size={12}
-                          color={
-                            isMine ? tokens.accentInk : tokens.inkMuted
-                          }
-                        />
-                      </Pressable>
-                    ) : null}
-                  </View>
-                </View>
-              );
-            }}
+            onContentSizeChange={handleContentSizeChange}
+            ListEmptyComponent={emptyComponent}
+            renderItem={renderMessageItem}
           />
         )}
 
@@ -689,22 +731,22 @@ export default function RoomChatScreen() {
             style={({ pressed }) => ({
               width: 42,
               height: 42,
-              borderRadius: 14,
+              borderRadius: 10,
               backgroundColor:
-                draft.trim() && activeRoomId ? tokens.accent : tokens.chipFill,
+                draft.trim() && activeRoomId ? tokens.inkPrimary : tokens.chipFill,
               alignItems: 'center',
               justifyContent: 'center',
               opacity: pressed ? 0.82 : 1,
             })}
           >
             {sending ? (
-              <ActivityIndicator size="small" color={tokens.accentInk} />
+              <ActivityIndicator size="small" color={tokens.canvas} />
             ) : (
               <Send
                 size={17}
                 color={
                   draft.trim() && activeRoomId
-                    ? tokens.accentInk
+                    ? tokens.canvas
                     : tokens.inkMuted
                 }
               />

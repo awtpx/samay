@@ -1,6 +1,6 @@
 import React, { useId } from 'react';
 import Svg, { Defs, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
-import { useApp } from '@/context/AppContext';
+import { useThemeState } from '@/context/AppContext';
 import { AppThemeTokens, contrastRatio, ThemeMode } from '@/theme/tokens';
 
 // Geometric two-ribbon 'S' emblem paths (348x387 view space, even-odd cutouts)
@@ -32,7 +32,7 @@ export function SamayLogo({
   overrideMode,
   hasCustomColor,
 }: SamayLogoProps) {
-  const { themeMode, tokens, customThemes } = useApp();
+  const { themeMode, tokens, customThemes } = useThemeState();
   const rawId = useId();
   const gradId = `samayTile_${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
 
@@ -52,19 +52,19 @@ export function SamayLogo({
 
   if (!isCustom) {
     if (activeMode === 'dark') {
-      tileStart = '#10141E';
-      tileEnd = '#04060A';
-      borderColor = '#FFFFFF2B';
+      tileStart = '#141414';
+      tileEnd = '#000000';
+      borderColor = '#262626';
       glyphColor = '#FFFFFF';
     } else {
       tileStart = '#FFFFFF';
-      tileEnd = '#EEF2F8';
-      borderColor = '#CBD5E1';
-      glyphColor = '#0B0D12';
+      tileEnd = '#F4F4F5';
+      borderColor = '#E4E4E7';
+      glyphColor = '#0A0A0A';
     }
   } else {
     const surfaceBg = activeTokens.surface;
-    const isLightSurface = contrastRatio('#0B0D12', surfaceBg) >= 4.5;
+    const isLightSurface = contrastRatio('#0A0A0A', surfaceBg) >= 4.5;
     tileStart = isLightSurface ? '#FFFFFF' : activeTokens.surfaceElevated;
     tileEnd = surfaceBg;
     borderColor = activeTokens.accentBorder;

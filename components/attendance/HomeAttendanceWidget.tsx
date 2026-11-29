@@ -3,6 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { ChevronRight, GraduationCap } from 'lucide-react-native';
 import { useApp } from '@/context/AppContext';
+import { TABULAR_NUMS } from '@/theme/tokens';
 import {
   type AttendanceSnapshot,
   evaluateExamEligibility,
@@ -60,7 +61,7 @@ export function HomeAttendanceWidget() {
       accessibilityLabel="Open CUE Attendance tracker"
       style={({ pressed }) => ({
         backgroundColor: tokens.surface,
-        borderRadius: tokens.mode === 'dark' ? 20 : 16,
+        borderRadius: 12,
         borderWidth: 1,
         borderColor: tokens.surfaceBorder,
         paddingHorizontal: 14,
@@ -75,9 +76,9 @@ export function HomeAttendanceWidget() {
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 11, flex: 1 }}>
         <View
           style={{
-            width: 36,
-            height: 36,
-            borderRadius: 11,
+            width: 34,
+            height: 34,
+            borderRadius: 9,
             backgroundColor: badgeColors.bg,
             borderWidth: 1,
             borderColor: badgeColors.border,
@@ -85,14 +86,15 @@ export function HomeAttendanceWidget() {
             justifyContent: 'center',
           }}
         >
-          <GraduationCap size={18} color={badgeColors.text} strokeWidth={2.1} />
+          <GraduationCap size={17} color={badgeColors.text} strokeWidth={2} />
         </View>
 
         <View style={{ flex: 1, gap: 2 }}>
           <Text
             style={{
-              fontFamily: fonts.bodyBold,
+              fontFamily: fonts.displaySemiBold,
               fontSize: 13.5,
+              letterSpacing: -0.2,
               color: tokens.inkPrimary,
             }}
           >
@@ -119,16 +121,17 @@ export function HomeAttendanceWidget() {
             backgroundColor: badgeColors.bg,
             borderColor: badgeColors.border,
             borderWidth: 1,
-            paddingHorizontal: 10,
-            paddingVertical: 5,
+            paddingHorizontal: 9,
+            paddingVertical: 4,
             borderRadius: 999,
           }}
         >
           <Text
             style={{
-              fontFamily: fonts.bodyBold,
-              fontSize: 11.5,
+              fontFamily: fonts.monoMedium,
+              fontSize: 11,
               color: badgeColors.text,
+              ...TABULAR_NUMS,
             }}
           >
             {snapshot ? `${snapshot.overallPercentage.toFixed(1)}%` : 'Connect'}

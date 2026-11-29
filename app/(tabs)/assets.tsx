@@ -34,19 +34,22 @@ import {
   AssetItem,
   SubjectName,
 } from '@/constants/mockData';
-import { useApp } from '@/context/AppContext';
+import { useApp, useThemeState } from '@/context/AppContext';
+import { TABULAR_NUMS } from '@/theme/tokens';
 import { triggerSelectionHaptic } from '@/utils/haptics';
 
 const AssetCard = memo(function AssetCard({
   asset,
+  canDelete,
   onOpen,
   onDelete,
 }: {
   asset: AssetItem;
-  onOpen: () => void;
-  onDelete?: () => void;
+  canDelete: boolean;
+  onOpen: (asset: AssetItem) => void;
+  onDelete: (id: string) => void;
 }) {
-  const { fonts, tokens } = useApp();
+  const { fonts, tokens } = useThemeState();
 
   const FileIcon =
     asset.fileType === 'ZIP'
@@ -65,224 +68,239 @@ const AssetCard = memo(function AssetCard({
 
   const badgePalette =
     asset.fileType === 'PDF'
-      ? { bg: tokens.status.urgent.bg, text: tokens.status.urgent.text }
+      ? { bg: tokens.status.urgent.bg, text: tokens.status.urgent.text, border: tokens.status.urgent.border }
       : asset.fileType === 'ZIP' || asset.fileType === 'PPT'
-        ? { bg: tokens.status.dueSoon.bg, text: tokens.status.dueSoon.text }
+        ? { bg: tokens.status.dueSoon.bg, text: tokens.status.dueSoon.text, border: tokens.status.dueSoon.border }
         : asset.fileType === 'VIDEO' || asset.fileType === 'IMAGE'
-          ? { bg: tokens.status.completed.bg, text: tokens.status.completed.text }
-          : { bg: tokens.accentSoft, text: tokens.accentText };
+          ? { bg: tokens.status.completed.bg, text: tokens.status.completed.text, border: tokens.status.completed.border }
+          : { bg: tokens.accentSoft, text: tokens.accentText, border: tokens.accentBorder };
 
   return (
-    <View>
-      <Pressable
-        onPress={onOpen}
-        style={({ pressed }) => ({
-          backgroundColor: tokens.surface,
-          borderRadius: 16,
-          borderWidth: 1,
-          borderColor: tokens.surfaceBorder,
-          padding: 14,
-          gap: 10,
-          opacity: pressed ? 0.92 : 1,
-        })}
-      >
-        <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
-          {/* File Type Badge */}
-          <View
-            style={{
-              width: 44,
-              height: 48,
-              borderRadius: 12,
-              backgroundColor: badgePalette.bg,
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 2,
-            }}
-          >
-            <FileIcon size={17} color={badgePalette.text} strokeWidth={2.1} />
-            <Text
-              style={{
-                fontFamily: fonts.displayBold,
-                fontSize: 10,
-                color: badgePalette.text,
-              }}
-            >
-              {asset.fileType}
-            </Text>
-          </View>
-
-          {/* Details */}
-          <View style={{ flex: 1, gap: 4 }}>
-            <View
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 6,
-              }}
-            >
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <Text
-                  style={{
-                    fontFamily: fonts.displaySemiBold,
-                    fontSize: 11,
-                    color: tokens.accentText,
-                  }}
-                >
-                  {asset.courseCode}
-                </Text>
-                <Text
-                  style={{
-                    fontFamily: fonts.bodyMedium,
-                    fontSize: 11,
-                    color: tokens.inkMuted,
-                  }}
-                >
-                  • {asset.category}
-                </Text>
-              </View>
-
-              {/* Uploader Role Badge */}
-              <View
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 3,
-                  backgroundColor:
-                    asset.uploaderRole === 'Faculty'
-                      ? tokens.accentSoft
-                      : tokens.chipFill,
-                  paddingHorizontal: 7,
-                  paddingVertical: 2.5,
-                  borderRadius: 999,
-                }}
-              >
-                {asset.uploaderRole === 'Faculty' ? (
-                  <ShieldCheck size={10.5} color={tokens.accentText} />
-                ) : (
-                  <User size={10.5} color={tokens.inkSecondary} />
-                )}
-                <Text
-                  style={{
-                    fontFamily: fonts.bodyBold,
-                    fontSize: 10,
-                    color:
-                      asset.uploaderRole === 'Faculty'
-                        ? tokens.accentText
-                        : tokens.inkSecondary,
-                  }}
-                >
-                  {asset.uploaderRole}
-                </Text>
-              </View>
-            </View>
-
-            <Text
-              numberOfLines={2}
-              style={{
-                fontFamily: fonts.displaySemiBold,
-                fontSize: 14.5,
-                lineHeight: 22,
-                color: tokens.inkPrimary,
-              }}
-            >
-              {asset.title}
-            </Text>
-          </View>
-        </View>
-
-        {/* Bottom Metadata + Offline Cache Toggle */}
+    <Pressable
+      onPress={() => onOpen(asset)}
+      style={({ pressed }) => ({
+        backgroundColor: tokens.surface,
+        borderRadius: 12,
+        borderWidth: 1,
+        borderColor: tokens.surfaceBorder,
+        padding: 14,
+        gap: 10,
+        opacity: pressed ? 0.92 : 1,
+      })}
+    >
+      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
+        {/* File Type Badge */}
         <View
           style={{
-            flexDirection: 'row',
+            width: 40,
+            height: 44,
+            borderRadius: 9,
+            backgroundColor: badgePalette.bg,
+            borderWidth: 1,
+            borderColor: badgePalette.border,
             alignItems: 'center',
-            justifyContent: 'space-between',
-            paddingTop: 8,
-            borderTopWidth: 1,
-            borderTopColor: tokens.divider,
+            justifyContent: 'center',
+            gap: 2,
           }}
         >
+          <FileIcon size={16} color={badgePalette.text} strokeWidth={2} />
           <Text
             style={{
-              fontFamily: fonts.bodyMedium,
-              fontSize: 11.5,
-              color: tokens.inkMuted,
+              fontFamily: fonts.monoMedium,
+              fontSize: 9.5,
+              color: badgePalette.text,
             }}
           >
-            {asset.sizeLabel} • {asset.uploadedAt}
+            {asset.fileType}
           </Text>
+        </View>
 
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        {/* Details */}
+        <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 6,
+            }}
+          >
+            <View style={{ flex: 1, flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 }}>
+              <Text
+                numberOfLines={1}
+                style={{
+                  fontFamily: fonts.monoMedium,
+                  fontSize: 11,
+                  color: tokens.accentText,
+                }}
+              >
+                {asset.courseCode}
+              </Text>
+              <Text
+                numberOfLines={1}
+                style={{
+                  flexShrink: 1,
+                  fontFamily: fonts.bodyMedium,
+                  fontSize: 11,
+                  color: tokens.inkMuted,
+                }}
+              >
+                • {asset.category}
+              </Text>
+            </View>
+
+            {/* Uploader Role Badge */}
             <View
               style={{
+                flexShrink: 0,
                 flexDirection: 'row',
                 alignItems: 'center',
-                gap: 5,
-                paddingHorizontal: 10,
-                paddingVertical: 5,
-                borderRadius: 999,
-                backgroundColor: asset.offlineCached
-                  ? tokens.status.completed.bg
-                  : tokens.chipFill,
+                gap: 3,
+                backgroundColor:
+                  asset.uploaderRole === 'Faculty'
+                    ? tokens.accentSoft
+                    : tokens.chipFill,
                 borderWidth: 1,
-                borderColor: asset.offlineCached
-                  ? tokens.status.completed.border
-                  : tokens.chipBorder,
+                borderColor:
+                  asset.uploaderRole === 'Faculty'
+                    ? tokens.accentBorder
+                    : tokens.chipBorder,
+                paddingHorizontal: 7,
+                paddingVertical: 2.5,
+                borderRadius: 999,
               }}
             >
-              {asset.offlineCached ? (
-                <CheckCircle2
-                  size={13}
-                  color={tokens.status.completed.text}
-                  strokeWidth={2.4}
-                />
+              {asset.uploaderRole === 'Faculty' ? (
+                <ShieldCheck size={10.5} color={tokens.accentText} />
               ) : (
-                <Cloud
-                  size={13}
-                  color={tokens.inkSecondary}
-                  strokeWidth={2.1}
-                />
+                <User size={10.5} color={tokens.inkSecondary} />
               )}
               <Text
                 style={{
                   fontFamily: fonts.bodyBold,
-                  fontSize: 11,
-                  color: asset.offlineCached
-                    ? tokens.status.completed.text
-                    : tokens.inkSecondary,
+                  fontSize: 10,
+                  color:
+                    asset.uploaderRole === 'Faculty'
+                      ? tokens.accentText
+                      : tokens.inkSecondary,
                 }}
               >
-                {asset.offlineCached ? 'Saved Offline' : 'Cloud'}
+                {asset.uploaderRole}
               </Text>
             </View>
-
-            {onDelete && (
-              <Pressable
-                onPress={(e) => {
-                  e.stopPropagation?.();
-                  onDelete();
-                }}
-                accessibilityLabel={`Delete ${asset.title}`}
-                hitSlop={8}
-                style={({ pressed }) => ({
-                  width: 30,
-                  height: 30,
-                  borderRadius: 9,
-                  backgroundColor: tokens.status.urgent.bg,
-                  borderWidth: 1,
-                  borderColor: tokens.status.urgent.border,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  opacity: pressed ? 0.75 : 1,
-                })}
-              >
-                <Trash2 size={13} color={tokens.status.urgent.text} />
-              </Pressable>
-            )}
           </View>
+
+          <Text
+            numberOfLines={2}
+            style={{
+              fontFamily: fonts.displaySemiBold,
+              fontSize: 14.5,
+              lineHeight: 20,
+              letterSpacing: -0.2,
+              color: tokens.inkPrimary,
+            }}
+          >
+            {asset.title}
+          </Text>
         </View>
-      </Pressable>
-    </View>
+      </View>
+
+      {/* Bottom Metadata + Offline Cache Toggle */}
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 8,
+          paddingTop: 8,
+          borderTopWidth: 1,
+          borderTopColor: tokens.divider,
+        }}
+      >
+        <Text
+          numberOfLines={1}
+          style={{
+            flex: 1,
+            flexShrink: 1,
+            fontFamily: fonts.monoRegular,
+            fontSize: 11,
+            color: tokens.inkMuted,
+            ...TABULAR_NUMS,
+          }}
+        >
+          {asset.sizeLabel} • {asset.uploadedAt}
+        </Text>
+
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 5,
+              paddingHorizontal: 9,
+              paddingVertical: 4,
+              borderRadius: 999,
+              backgroundColor: asset.offlineCached
+                ? tokens.status.completed.bg
+                : tokens.chipFill,
+              borderWidth: 1,
+              borderColor: asset.offlineCached
+                ? tokens.status.completed.border
+                : tokens.chipBorder,
+            }}
+          >
+            {asset.offlineCached ? (
+              <CheckCircle2
+                size={12.5}
+                color={tokens.status.completed.text}
+                strokeWidth={2.2}
+              />
+            ) : (
+              <Cloud
+                size={12.5}
+                color={tokens.inkSecondary}
+                strokeWidth={2}
+              />
+            )}
+            <Text
+              style={{
+                fontFamily: fonts.bodyBold,
+                fontSize: 10.5,
+                color: asset.offlineCached
+                  ? tokens.status.completed.text
+                  : tokens.inkSecondary,
+              }}
+            >
+              {asset.offlineCached ? 'Saved Offline' : 'Cloud'}
+            </Text>
+          </View>
+
+          {canDelete && (
+            <Pressable
+              onPress={(e) => {
+                e.stopPropagation?.();
+                onDelete(asset.id);
+              }}
+              accessibilityLabel={`Delete ${asset.title}`}
+              hitSlop={8}
+              style={({ pressed }) => ({
+                width: 28,
+                height: 28,
+                borderRadius: 8,
+                backgroundColor: tokens.status.urgent.bg,
+                borderWidth: 1,
+                borderColor: tokens.status.urgent.border,
+                alignItems: 'center',
+                justifyContent: 'center',
+                opacity: pressed ? 0.75 : 1,
+              })}
+            >
+              <Trash2 size={13} color={tokens.status.urgent.text} />
+            </Pressable>
+          )}
+        </View>
+      </View>
+    </Pressable>
   );
 });
 
@@ -302,6 +320,7 @@ export default function AssetsScreen() {
   const isAdmin = role === 'admin';
 
   const [localSearch, setLocalSearch] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
   const [selectedCategory, setSelectedCategory] =
     useState<AssetCategoryFilter>('All');
   const [selectedSubject, setSelectedSubject] = useState<SubjectName | null>(
@@ -320,11 +339,22 @@ export default function AssetsScreen() {
 
   const combinedSearch = (localSearch || searchQuery).trim().toLowerCase();
 
-  // Compute live folder counts & sizes from current assets state
+  // Compute live folder counts & sizes in O(N) using a single Map pass
   const folderStats = useMemo(() => {
+    const statsBySubject = new Map<string, { count: number; totalSize: number }>();
+    for (const asset of assets) {
+      const prev = statsBySubject.get(asset.subject);
+      if (prev) {
+        prev.count += 1;
+        prev.totalSize += asset.sizeMb;
+      } else {
+        statsBySubject.set(asset.subject, { count: 1, totalSize: asset.sizeMb });
+      }
+    }
+
     const baseCourses = [...subjects];
     if (
-      assets.some((a) => a.subject === 'General') &&
+      statsBySubject.has('General') &&
       !baseCourses.some((c) => c.subject === 'General')
     ) {
       baseCourses.push({
@@ -336,11 +366,12 @@ export default function AssetsScreen() {
       });
     }
     return baseCourses.map((course) => {
-      const courseAssets = assets.filter((a) => a.subject === course.subject);
-      const totalSize = courseAssets.reduce((sum, a) => sum + a.sizeMb, 0);
+      const entry = statsBySubject.get(course.subject);
+      const fileCount = entry?.count ?? 0;
+      const totalSize = entry?.totalSize ?? 0;
       return {
         ...course,
-        fileCount: courseAssets.length,
+        fileCount,
         totalSizeLabel: `${totalSize.toFixed(1)} MB`,
       };
     });
@@ -367,7 +398,8 @@ export default function AssetsScreen() {
     selectedCategory !== 'All' ||
     selectedSubject !== null;
 
-  const listHeader = (
+  const listHeader = useMemo(
+    () => (
     <View>
         {/* Dedicated Search Input */}
         <View style={{ paddingHorizontal: 16, paddingTop: 12 }}>
@@ -375,19 +407,21 @@ export default function AssetsScreen() {
             style={{
               flexDirection: 'row',
               alignItems: 'center',
-              backgroundColor: tokens.inputFill,
-              borderRadius: 12,
+              backgroundColor: tokens.surface,
+              borderRadius: 10,
               borderWidth: 1,
-              borderColor: tokens.surfaceBorder,
+              borderColor: searchFocused ? tokens.inkPrimary : tokens.surfaceBorder,
               paddingHorizontal: 12,
-              height: 42,
+              height: 40,
               gap: 8,
             }}
           >
-            <Search size={15} color={tokens.inkMuted} />
+            <Search size={14} color={tokens.inkMuted} />
             <TextInput
               value={localSearch}
               onChangeText={setLocalSearch}
+              onFocus={() => setSearchFocused(true)}
+              onBlur={() => setSearchFocused(false)}
               placeholder="Search notes, PYQs, lab manuals..."
               placeholderTextColor={tokens.inkMuted}
               style={{
@@ -432,20 +466,22 @@ export default function AssetsScreen() {
                   setSelectedCategory(category);
                 }}
                 style={({ pressed }) => ({
-                  paddingHorizontal: 13,
-                  paddingVertical: 7,
+                  height: 30,
+                  paddingHorizontal: 12,
+                  alignItems: 'center',
+                  justifyContent: 'center',
                   borderRadius: 999,
-                  backgroundColor: active ? tokens.accent : tokens.chipFill,
+                  backgroundColor: active ? tokens.inkPrimary : tokens.surface,
                   borderWidth: 1,
-                  borderColor: active ? tokens.accent : tokens.chipBorder,
+                  borderColor: active ? tokens.inkPrimary : tokens.surfaceBorder,
                   opacity: pressed ? 0.85 : 1,
                 })}
               >
                 <Text
                   style={{
                     fontFamily: active ? fonts.bodyBold : fonts.bodyMedium,
-                    fontSize: 12.5,
-                    color: active ? tokens.accentInk : tokens.inkSecondary,
+                    fontSize: 12,
+                    color: active ? tokens.canvas : tokens.inkSecondary,
                   }}
                 >
                   {category}
@@ -468,8 +504,9 @@ export default function AssetsScreen() {
           >
             <Text
               style={{
-                fontFamily: fonts.displayBold,
+                fontFamily: fonts.displaySemiBold,
                 fontSize: 14.5,
+                letterSpacing: -0.2,
                 color: tokens.inkPrimary,
               }}
             >
@@ -515,12 +552,12 @@ export default function AssetsScreen() {
                     );
                   }}
                   style={({ pressed }) => ({
-                    width: 158,
-                    backgroundColor: active ? tokens.accentSoft : tokens.surface,
-                    borderRadius: 15,
+                    width: 156,
+                    backgroundColor: active ? tokens.surfaceElevated : tokens.surface,
+                    borderRadius: 12,
                     borderWidth: 1,
                     borderColor: active
-                      ? tokens.accent
+                      ? tokens.inkPrimary
                       : tokens.surfaceBorder,
                     padding: 12,
                     gap: 8,
@@ -536,27 +573,31 @@ export default function AssetsScreen() {
                   >
                     <View
                       style={{
-                        width: 30,
-                        height: 30,
-                        borderRadius: 9,
+                        width: 28,
+                        height: 28,
+                        borderRadius: 7,
                         backgroundColor: active
-                          ? tokens.accent
-                          : tokens.accentSoft,
+                          ? tokens.inkPrimary
+                          : tokens.chipFill,
+                        borderWidth: 1,
+                        borderColor: active
+                          ? tokens.inkPrimary
+                          : tokens.chipBorder,
                         alignItems: 'center',
                         justifyContent: 'center',
                       }}
                     >
                       <Folder
-                        size={15}
-                        color={active ? tokens.accentInk : tokens.accentText}
-                        strokeWidth={2.1}
+                        size={14}
+                        color={active ? tokens.canvas : tokens.inkSecondary}
+                        strokeWidth={2}
                       />
                     </View>
                     <Text
                       style={{
-                        fontFamily: fonts.displayBold,
-                        fontSize: 11,
-                        color: active ? tokens.accentText : tokens.inkMuted,
+                        fontFamily: fonts.monoMedium,
+                        fontSize: 10.5,
+                        color: active ? tokens.inkPrimary : tokens.inkMuted,
                       }}
                     >
                       {folder.code}
@@ -576,10 +617,11 @@ export default function AssetsScreen() {
                     </Text>
                     <Text
                       style={{
-                        fontFamily: fonts.bodyRegular,
-                        fontSize: 11,
+                        fontFamily: fonts.monoRegular,
+                        fontSize: 10.5,
                         color: tokens.inkMuted,
-                        marginTop: 1,
+                        marginTop: 2,
+                        ...TABULAR_NUMS,
                       }}
                     >
                       {folder.fileCount} files • {folder.totalSizeLabel}
@@ -602,8 +644,9 @@ export default function AssetsScreen() {
           >
             <Text
               style={{
-                fontFamily: fonts.displayBold,
+                fontFamily: fonts.displaySemiBold,
                 fontSize: 15,
+                letterSpacing: -0.2,
                 color: tokens.inkPrimary,
               }}
             >
@@ -611,9 +654,10 @@ export default function AssetsScreen() {
             </Text>
             <Text
               style={{
-                fontFamily: fonts.bodyMedium,
-                fontSize: 12,
+                fontFamily: fonts.monoRegular,
+                fontSize: 11.5,
                 color: tokens.inkMuted,
+                ...TABULAR_NUMS,
               }}
             >
               {filteredAssets.length} items
@@ -621,6 +665,39 @@ export default function AssetsScreen() {
           </View>
         </View>
     </View>
+    ),
+    [
+      filteredAssets.length,
+      folderStats,
+      fonts,
+      localSearch,
+      searchFocused,
+      selectedCategory,
+      selectedSubject,
+      tokens,
+    ]
+  );
+
+  const keyExtractor = useCallback((item: AssetItem) => item.id, []);
+
+  const renderAssetItem = useCallback(
+    ({ item }: { item: AssetItem }) => {
+      const canDeleteItem =
+        isAdmin ||
+        (role === 'cr_faculty' &&
+          Boolean(item.roomId && item.roomId === profile.roomId));
+      return (
+        <View style={{ paddingHorizontal: 16, marginBottom: 10 }}>
+          <AssetCard
+            asset={item}
+            canDelete={canDeleteItem}
+            onOpen={openPreviewAsset}
+            onDelete={deleteAsset}
+          />
+        </View>
+      );
+    },
+    [deleteAsset, isAdmin, openPreviewAsset, profile.roomId, role]
   );
 
   return (
@@ -632,7 +709,7 @@ export default function AssetsScreen() {
 
       <FlatList
         data={filteredAssets}
-        keyExtractor={(item) => item.id}
+        keyExtractor={keyExtractor}
         ListHeaderComponent={listHeader}
         showsVerticalScrollIndicator={false}
         initialNumToRender={8}
@@ -649,21 +726,7 @@ export default function AssetsScreen() {
             tintColor={tokens.accentText}
           />
         }
-        renderItem={({ item }) => (
-          <View style={{ paddingHorizontal: 16, marginBottom: 10 }}>
-            <AssetCard
-              asset={item}
-              onOpen={() => openPreviewAsset(item)}
-              onDelete={
-                isAdmin ||
-                (role === 'cr_faculty' &&
-                  Boolean(item.roomId && item.roomId === profile.roomId))
-                  ? () => deleteAsset(item.id)
-                  : undefined
-              }
-            />
-          </View>
-        )}
+        renderItem={renderAssetItem}
         ListEmptyComponent={
           <View style={{ paddingHorizontal: 16 }}>
             <View

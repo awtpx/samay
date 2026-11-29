@@ -475,8 +475,8 @@ const DEFAULT_PROFILE: UserProfileRecord = {
 };
 
 const EMPTY_OFFLINE_SET = new Set<string>();
-const THEME_MODE_STORAGE_KEY = 'vuhoo_theme_mode_v1';
-const CUSTOM_THEMES_STORAGE_KEY = 'vuhoo_custom_themes_v1';
+const THEME_MODE_STORAGE_KEY = 'samay_theme_mode_v1';
+const CUSTOM_THEMES_STORAGE_KEY = 'samay_custom_themes_v1';
 const FONT_PRESET_STORAGE_KEY = 'samay_font_preset_v1';
 
 function mergeLastSeenRecords(

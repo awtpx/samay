@@ -545,7 +545,7 @@ export default function AttendanceScreen() {
               </View>
             </View>
 
-            {/* Section Header (Matches Vuhoo Deadlines Section Layout) */}
+            {/* Section Header (Matches Samay Deadlines Section Layout) */}
             <View
               style={{
                 flexDirection: 'row',

@@ -5,10 +5,10 @@ import {
 } from '@/constants/mockData';
 
 export type NotificationSoundId =
-  | 'vuhoo_chime'
-  | 'vuhoo_bell'
-  | 'vuhoo_pulse'
-  | 'vuhoo_soft'
+  | 'samay_chime'
+  | 'samay_bell'
+  | 'samay_pulse'
+  | 'samay_soft'
   | 'custom'
   | 'default'
   | 'silent';
@@ -20,10 +20,10 @@ export interface NotificationSoundOption {
 }
 
 export const NOTIFICATION_SOUND_OPTIONS: NotificationSoundOption[] = [
-  { id: 'vuhoo_chime', label: 'Samay Chime', rawName: 'vuhoo_chime' },
-  { id: 'vuhoo_bell', label: 'Campus Bell', rawName: 'vuhoo_bell' },
-  { id: 'vuhoo_pulse', label: 'Quick Pulse', rawName: 'vuhoo_pulse' },
-  { id: 'vuhoo_soft', label: 'Soft Pluck', rawName: 'vuhoo_soft' },
+  { id: 'samay_chime', label: 'Samay Chime', rawName: 'samay_chime' },
+  { id: 'samay_bell', label: 'Campus Bell', rawName: 'samay_bell' },
+  { id: 'samay_pulse', label: 'Quick Pulse', rawName: 'samay_pulse' },
+  { id: 'samay_soft', label: 'Soft Pluck', rawName: 'samay_soft' },
   { id: 'default', label: 'System Default' },
   { id: 'silent', label: 'Silent' },
 ];
@@ -47,16 +47,16 @@ export const DEFAULT_REMINDER_PREFS: Required<ReminderPrefs> = {
   quietHoursEnabled: false,
   quietHoursStart: '23:00',
   quietHoursEnd: '07:00',
-  notificationSound: 'vuhoo_chime',
+  notificationSound: 'samay_chime',
   customSoundUri: '',
   customSoundName: '',
 };
 
 const VALID_SOUNDS = new Set<NotificationSoundId>([
-  'vuhoo_chime',
-  'vuhoo_bell',
-  'vuhoo_pulse',
-  'vuhoo_soft',
+  'samay_chime',
+  'samay_bell',
+  'samay_pulse',
+  'samay_soft',
   'custom',
   'default',
   'silent',
@@ -69,9 +69,19 @@ export function normalizeReminderPrefs(
     typeof raw?.customSoundUri === 'string' ? raw.customSoundUri.trim() : '';
   const customSoundName =
     typeof raw?.customSoundName === 'string' ? raw.customSoundName.trim() : '';
+  const rawSound = typeof raw?.notificationSound === 'string' ? raw.notificationSound : '';
+  const migratedSound: string = rawSound.endsWith('_chime')
+    ? 'samay_chime'
+    : rawSound.endsWith('_bell')
+      ? 'samay_bell'
+      : rawSound.endsWith('_pulse')
+        ? 'samay_pulse'
+        : rawSound.endsWith('_soft')
+          ? 'samay_soft'
+          : rawSound;
   let sound =
-    raw?.notificationSound && VALID_SOUNDS.has(raw.notificationSound)
-      ? raw.notificationSound
+    migratedSound && VALID_SOUNDS.has(migratedSound as NotificationSoundId)
+      ? (migratedSound as NotificationSoundId)
       : DEFAULT_REMINDER_PREFS.notificationSound;
   if (sound === 'custom' && !customSoundUri) {
     sound = DEFAULT_REMINDER_PREFS.notificationSound;

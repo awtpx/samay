@@ -426,22 +426,13 @@ Deno.serve(async (req) => {
     if (tokenErr) throw tokenErr;
 
     const resolveSoundChannel = (soundId: unknown): string => {
-      switch (String(soundId ?? '').trim()) {
-        case 'vuhoo_bell':
-          return 'deadline-alerts-bell';
-        case 'vuhoo_pulse':
-          return 'deadline-alerts-pulse';
-        case 'vuhoo_soft':
-          return 'deadline-alerts-soft';
-        case 'silent':
-          return 'deadline-alerts-silent';
-        case 'default':
-          return 'deadline-alerts';
-        case 'vuhoo_chime':
-        case 'custom':
-        default:
-          return 'deadline-alerts-chime';
-      }
+      const normalized = String(soundId ?? '').trim();
+      if (normalized === 'silent') return 'deadline-alerts-silent';
+      if (normalized === 'default') return 'deadline-alerts';
+      if (normalized.endsWith('_bell')) return 'deadline-alerts-bell';
+      if (normalized.endsWith('_pulse')) return 'deadline-alerts-pulse';
+      if (normalized.endsWith('_soft')) return 'deadline-alerts-soft';
+      return 'deadline-alerts-chime';
     };
 
     const userSoundChannelMap = new Map<string, string>();

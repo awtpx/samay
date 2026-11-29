@@ -1,12 +1,12 @@
 <div align="center">
 
-<img src="./assets/readme/vuhoo-penguin-hero.svg" alt="Vuhoo animated penguin scholar mascot with orbiting atom rings, live Next Up deadline card, and 85%/75% attendance eligibility tracker" width="100%" />
+<img src="./assets/readme/samay-penguin-hero.svg" alt="Samay animated penguin scholar mascot with orbiting atom rings, live Next Up deadline card, and 85%/75% attendance eligibility tracker" width="100%" />
 
 # Samay — Open-Source Academic Companion, Deadline Tracker & Study Hub
 
 **Built for students, class representatives (CRs), and faculty who want zero missed deadlines, real-time attendance clarity, offline study materials, and classroom collaboration in one fast Android & Web app.**
 
-[![Release v0.9.0](https://img.shields.io/badge/Release-v0.9.0-0C2F7B?style=for-the-badge&logo=android&logoColor=white)](https://github.com/awtpx/samay/releases/latest)
+[![Release v1.0.0](https://img.shields.io/badge/Release-v1.0.0-0C2F7B?style=for-the-badge&logo=android&logoColor=white)](https://github.com/awtpx/samay/releases/latest)
 [![React Native 0.88](https://img.shields.io/badge/React_Native-0.88.1-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)](https://reactnative.dev/)
 [![Expo SDK 58](https://img.shields.io/badge/Expo-SDK_58-0B1120?style=for-the-badge&logo=expo&logoColor=white)](https://expo.dev/)
 [![TypeScript 6](https://img.shields.io/badge/TypeScript-6.0-0C2F7B?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
@@ -22,14 +22,14 @@
 
 Most college portals log you out every 15 minutes, scatter PDFs across chat threads, and leave you guessing whether skipping one lecture drops you below attendance requirements. **Samay** brings your whole class room together cleanly:
 
-- **⏰ Smart Deadlines & Focus Sprints** — Live countdown badges, completion ticks synced across devices, offline queue flushing, one-tap `.ics` calendar export, and an interactive Focus Sprint timer for urgent submissions.
+- **⏰ Smart Deadlines & Reminders** — Live countdown badges, completion ticks synced across devices, offline queue flushing, and one-tap `.ics` calendar export for upcoming coursework.
 - **📊 Attendance Tracker & 85% / 75% Simulator** — Syncs directly with the **Christ University CUE portal** via an embedded WebView (respecting Cloudflare checks visibly), stores credentials locally inside **Android KeyStore AES-256-GCM**, and runs instant $O(1)$ what-if attend/skip simulations.
 - **📚 Multi-Format Offline Assets** — Upload and preview PDFs, slides (`.ppt`/`.pptx`/`.odp`/`.key`), documents (`.docx`/`.zip`), videos, and images. Opening an asset once caches it locally on the device so it opens offline anytime without re-downloading.
 - **💬 Room Chat & Role Controls** — Room-scoped real-time classroom chat, CR controls for deadlines/assets/notices, and Admin controls for managing rooms, subjects, broadcasts, and resetting room chat.
-- **🔔 Custom Alert Sounds & Reliable Reminders** — Pick bundled chimes (`vuhoo_chime`, `vuhoo_bell`, `vuhoo_pulse`, `vuhoo_soft`) or your own audio file, configure Quiet Hours + Morning Digests, and wake cleanly via background sync and Firebase Cloud Messaging.
+- **🔔 Custom Alert Sounds & Fonts** — Pick bundled chimes (`samay_chime`, `samay_bell`, `samay_pulse`, `samay_soft`) or your own audio file, customize typography across the workspace, configure Quiet Hours, and wake cleanly via background sync and Firebase Cloud Messaging.
 
 <div align="center">
-  <img src="./assets/readme/vuhoo-motion-divider.svg" alt="Vuhoo animated UI divider" width="100%" />
+  <img src="./assets/readme/samay-motion-divider.svg" alt="Samay animated UI divider" width="100%" />
 </div>
 
 ---
@@ -54,7 +54,7 @@ Every layer of Samay is strictly typed, cross-platform, and built for low-latenc
   <table>
     <tr>
       <td width="190" align="center">
-        <img src="./assets/readme/vuhoo-penguin-wave.svg" alt="Animated penguin coding at terminal" width="175" />
+        <img src="./assets/readme/samay-penguin-wave.svg" alt="Animated penguin coding at terminal" width="175" />
       </td>
       <td>
         <h3>Ready to run Samay locally or install it on your phone?</h3>

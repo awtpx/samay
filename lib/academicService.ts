@@ -979,7 +979,7 @@ async function resolveLocalFileUriForUpload(uri: string): Promise<{
   }
 
   if (FileSystem.cacheDirectory) {
-    const tempUri = `${FileSystem.cacheDirectory}vuhoo-upload-${Date.now()}-${Math.random()
+    const tempUri = `${FileSystem.cacheDirectory}samay-upload-${Date.now()}-${Math.random()
       .toString(36)
       .slice(2, 7)}.tmp`;
     for (const candidate of buildUriCandidates(uri)) {
@@ -1035,7 +1035,7 @@ async function readNativeFileAsArrayBuffer(uri: string): Promise<ArrayBuffer> {
 
   // 3) Copy into app cache first and read bytes
   if (FileSystem.cacheDirectory) {
-    const tempUri = `${FileSystem.cacheDirectory}vuhoo-upload-${Date.now()}-${Math.random()
+    const tempUri = `${FileSystem.cacheDirectory}samay-upload-${Date.now()}-${Math.random()
       .toString(36)
       .slice(2, 7)}.tmp`;
     try {

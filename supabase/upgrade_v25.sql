@@ -1,4 +1,4 @@
--- Vuhoo v2.5 Migration Script
+-- Samay v2.5 Migration Script
 -- Safe to run multiple times in Supabase SQL Editor.
 
 -- 1) Allow presentations, videos, images, and general files in assets.file_type

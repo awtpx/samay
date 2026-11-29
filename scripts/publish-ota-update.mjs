@@ -122,7 +122,7 @@ async function main() {
     `ota-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}`
   ).trim();
   const releaseNotes = (
-    process.env.OTA_RELEASE_NOTES || 'Over-the-air Vuhoo patch update.'
+    process.env.OTA_RELEASE_NOTES || 'Over-the-air Samay patch update.'
   ).trim();
 
   if (!supabaseUrl || !serviceKey) {

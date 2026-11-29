@@ -80,10 +80,10 @@
           "color": "#0C2F7B",
           "defaultChannel": "deadline-alerts-chime",
           "sounds": [
-            "./assets/sounds/vuhoo_chime.wav",
-            "./assets/sounds/vuhoo_bell.wav",
-            "./assets/sounds/vuhoo_pulse.wav",
-            "./assets/sounds/vuhoo_soft.wav"
+            "./assets/sounds/samay_chime.wav",
+            "./assets/sounds/samay_bell.wav",
+            "./assets/sounds/samay_pulse.wav",
+            "./assets/sounds/samay_soft.wav"
           ]
         }
       ],

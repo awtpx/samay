@@ -22,8 +22,8 @@ import type {
 } from './CuePortalWebView.types';
 
 const STOP_SCANNER_SCRIPT = `
-  if (typeof window.__vuhooStopScanner === 'function') {
-    window.__vuhooStopScanner();
+  if (typeof window.__samayStopScanner === 'function') {
+    window.__samayStopScanner();
   }
   true;
 `;
@@ -98,8 +98,8 @@ export const CuePortalWebView = forwardRef<
     inspectDom: () => {
       if (!mountedRef.current) return;
       webViewRef.current?.injectJavaScript(`
-        if (typeof window.__vuhooInspectDom === 'function') {
-          window.__vuhooInspectDom();
+        if (typeof window.__samayInspectDom === 'function') {
+          window.__samayInspectDom();
         }
         true;
       `);
@@ -146,8 +146,8 @@ export const CuePortalWebView = forwardRef<
             const u = JSON.stringify(savedCredentials.username);
             const p = JSON.stringify(savedCredentials.password);
             webViewRef.current?.injectJavaScript(`
-              if (typeof window.__vuhooFillCueCredentials === 'function') {
-                window.__vuhooFillCueCredentials(${u}, ${p}, false);
+              if (typeof window.__samayFillCueCredentials === 'function') {
+                window.__samayFillCueCredentials(${u}, ${p}, false);
               }
               true;
             `);
@@ -163,8 +163,8 @@ export const CuePortalWebView = forwardRef<
             const u = JSON.stringify(savedCredentials.username);
             const p = JSON.stringify(savedCredentials.password);
             webViewRef.current?.injectJavaScript(`
-              if (typeof window.__vuhooFillCueCredentials === 'function') {
-                window.__vuhooFillCueCredentials(${u}, ${p}, true);
+              if (typeof window.__samayFillCueCredentials === 'function') {
+                window.__samayFillCueCredentials(${u}, ${p}, true);
               }
               true;
             `);

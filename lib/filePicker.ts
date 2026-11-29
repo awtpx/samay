@@ -4,7 +4,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { Platform } from 'react-native';
 import type { PickedFilePayload } from '@/lib/network';
 
-const STAGED_UPLOADS_DIR_NAME = 'vuhoo-staged';
+const STAGED_UPLOADS_DIR_NAME = 'samay-staged';
 
 function sanitizeFileName(name: string): string {
   const clean = name.trim().replace(/[^a-zA-Z0-9._-]/g, '-').replace(/-+/g, '-');

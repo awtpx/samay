@@ -7,8 +7,8 @@ import {
   inferMimeTypeFromAsset,
 } from '@/constants/mockData';
 
-const OFFLINE_ASSETS_DIR_NAME = 'vuhoo-assets';
-const OFFLINE_ASSETS_INDEX_KEY = '@vuhoo:offline-assets:v1';
+const OFFLINE_ASSETS_DIR_NAME = 'samay-assets';
+const OFFLINE_ASSETS_INDEX_KEY = '@samay:offline-assets:v1';
 
 const inFlightDownloads = new Map<
   string,

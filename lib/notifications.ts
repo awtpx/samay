@@ -52,37 +52,37 @@ function resolveSoundChannelConfig(
     };
   }
   switch (resolved) {
-    case 'vuhoo_chime':
+    case 'samay_chime':
       return {
         soundId: resolved,
         channelId: 'deadline-alerts-chime',
         channelName: 'Samay Alerts (Chime)',
-        androidSound: 'vuhoo_chime.wav',
-        iosSound: 'vuhoo_chime.wav',
+        androidSound: 'samay_chime.wav',
+        iosSound: 'samay_chime.wav',
       };
-    case 'vuhoo_bell':
+    case 'samay_bell':
       return {
         soundId: resolved,
         channelId: 'deadline-alerts-bell',
         channelName: 'Samay Alerts (Bell)',
-        androidSound: 'vuhoo_bell.wav',
-        iosSound: 'vuhoo_bell.wav',
+        androidSound: 'samay_bell.wav',
+        iosSound: 'samay_bell.wav',
       };
-    case 'vuhoo_pulse':
+    case 'samay_pulse':
       return {
         soundId: resolved,
         channelId: 'deadline-alerts-pulse',
         channelName: 'Samay Alerts (Pulse)',
-        androidSound: 'vuhoo_pulse.wav',
-        iosSound: 'vuhoo_pulse.wav',
+        androidSound: 'samay_pulse.wav',
+        iosSound: 'samay_pulse.wav',
       };
-    case 'vuhoo_soft':
+    case 'samay_soft':
       return {
         soundId: resolved,
         channelId: 'deadline-alerts-soft',
         channelName: 'Samay Alerts (Soft)',
-        androidSound: 'vuhoo_soft.wav',
-        iosSound: 'vuhoo_soft.wav',
+        androidSound: 'samay_soft.wav',
+        iosSound: 'samay_soft.wav',
       };
     case 'silent':
       return {
@@ -137,11 +137,11 @@ export async function previewNotificationSound(
       if (!AudioCtx) return;
       const ctx = new AudioCtx();
       const freqs =
-        soundId === 'vuhoo_bell'
+        soundId === 'samay_bell'
           ? [784, 1046.5]
-          : soundId === 'vuhoo_pulse'
+          : soundId === 'samay_pulse'
             ? [659, 988]
-            : soundId === 'vuhoo_soft'
+            : soundId === 'samay_soft'
               ? [523, 659, 784]
               : [587, 880, 1175];
       freqs.forEach((f, idx) => {
@@ -574,7 +574,7 @@ export async function ensureAndroidChannel(
       importance: Notifications.AndroidImportance.MAX,
       vibrationPattern: [0, 250, 200, 250],
       lightColor: '#0C2F7B',
-      sound: 'vuhoo_chime.wav',
+      sound: 'samay_chime.wav',
       enableVibrate: true,
       showBadge: true,
     }).catch(() => {});

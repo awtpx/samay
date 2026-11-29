@@ -78,7 +78,7 @@ export function AttendanceHeroCard({
         overflow: 'hidden',
       }}
     >
-      {/* Signature Vuhoo Dark-Mode Decorative Circles */}
+      {/* Signature Samay Dark-Mode Decorative Circles */}
       {tokens.mode === 'dark' && (
         <>
           <View

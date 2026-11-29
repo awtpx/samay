@@ -865,7 +865,7 @@ export default function ProfileScreen() {
                     const picked = result.assets[0];
                     let savedUri = picked.uri;
                     if (Platform.OS !== 'web' && FileSystem.documentDirectory) {
-                      const soundsDir = `${FileSystem.documentDirectory}vuhoo-sounds/`;
+                      const soundsDir = `${FileSystem.documentDirectory}samay-sounds/`;
                       await FileSystem.makeDirectoryAsync(soundsDir, {
                         intermediates: true,
                       });

@@ -78,13 +78,13 @@ export const CUE_EXTRACTOR_SCRIPT = `
 (function () {
   var TARGET_ATTENDANCE_URL = '${CUE_ATTENDANCE_URL}';
 
-  if (window.__vuhooCueObserverInstalled) {
-    if (typeof window.__vuhooScanCueAttendance === 'function') {
-      window.__vuhooScanCueAttendance(true);
+  if (window.__samayCueObserverInstalled) {
+    if (typeof window.__samayScanCueAttendance === 'function') {
+      window.__samayScanCueAttendance(true);
     }
     return true;
   }
-  window.__vuhooCueObserverInstalled = true;
+  window.__samayCueObserverInstalled = true;
 
   var lastPostedSignature = '';
   var lastSeenUrl = String(window.location.href || '');
@@ -944,7 +944,7 @@ export const CUE_EXTRACTOR_SCRIPT = `
     };
   }
 
-  window.__vuhooInspectDom = function () {
+  window.__samayInspectDom = function () {
     var tables = Array.prototype.slice.call(document.querySelectorAll('table'));
     var tableHeaders = [];
     var sampleRows = [];
@@ -1010,8 +1010,8 @@ export const CUE_EXTRACTOR_SCRIPT = `
   }
 
   function installCredentialCaptureListeners() {
-    if (window.__vuhooCredListenerInstalled) return;
-    window.__vuhooCredListenerInstalled = true;
+    if (window.__samayCredListenerInstalled) return;
+    window.__samayCredListenerInstalled = true;
 
     function captureCurrentInputs() {
       try {
@@ -1043,7 +1043,7 @@ export const CUE_EXTRACTOR_SCRIPT = `
 
   installCredentialCaptureListeners();
 
-  window.__vuhooFillCueCredentials = function (username, password, autoSubmit) {
+  window.__samayFillCueCredentials = function (username, password, autoSubmit) {
     try {
       var hostLower = String(window.location.hostname || '').toLowerCase();
       if (hostLower.indexOf('christuniversity.in') === -1) return false;
@@ -1063,7 +1063,7 @@ export const CUE_EXTRACTOR_SCRIPT = `
 
       var bodyLower = cleanText(document.body).slice(0, 1200).toLowerCase();
       if (
-        window.__vuhooAutoLoginAttempted &&
+        window.__samayAutoLoginAttempted &&
         (bodyLower.indexOf('invalid') !== -1 ||
           bodyLower.indexOf('incorrect') !== -1 ||
           bodyLower.indexOf('wrong') !== -1 ||
@@ -1076,8 +1076,8 @@ export const CUE_EXTRACTOR_SCRIPT = `
         return false;
       }
 
-      if (!window.__vuhooFieldsFilled) {
-        window.__vuhooFieldsFilled = true;
+      if (!window.__samayFieldsFilled) {
+        window.__samayFieldsFilled = true;
         setNativeInputValue(found.userInput, String(username || ''));
         setNativeInputValue(found.pwdInput, String(password || ''));
       }
@@ -1092,8 +1092,8 @@ export const CUE_EXTRACTOR_SCRIPT = `
         return true;
       }
 
-      if (autoSubmit && !window.__vuhooAutoLoginAttempted && found.submitBtn) {
-        window.__vuhooAutoLoginAttempted = true;
+      if (autoSubmit && !window.__samayAutoLoginAttempted && found.submitBtn) {
+        window.__samayAutoLoginAttempted = true;
         setTimeout(function () {
           try {
             if (!hasChallengeOrAntiBot()) {
@@ -1108,7 +1108,7 @@ export const CUE_EXTRACTOR_SCRIPT = `
     }
   };
 
-  window.__vuhooScanCueAttendance = function (forceEmit) {
+  window.__samayScanCueAttendance = function (forceEmit) {
     var currentHref = String(window.location.href || '');
     if (currentHref !== lastSeenUrl) {
       lastSeenUrl = currentHref;
@@ -1118,7 +1118,7 @@ export const CUE_EXTRACTOR_SCRIPT = `
     var authState = isCloudflareOrAuthPage();
     if (authState) {
       try {
-        sessionStorage.removeItem('__vuhooRedirectAttempts');
+        sessionStorage.removeItem('__samayRedirectAttempts');
       } catch (e) {}
       var statusSig = 'status:' + authState + ':' + currentHref;
       if (forceEmit || statusSig !== lastPostedSignature) {
@@ -1163,12 +1163,12 @@ export const CUE_EXTRACTOR_SCRIPT = `
     if (!isOnAttendanceRoute() && isAuthenticatedPortalVisible()) {
       var attempts = 0;
       try {
-        attempts = Number(sessionStorage.getItem('__vuhooRedirectAttempts') || '0');
+        attempts = Number(sessionStorage.getItem('__samayRedirectAttempts') || '0');
       } catch (e) {}
 
       if (attempts < 2) {
         try {
-          sessionStorage.setItem('__vuhooRedirectAttempts', String(attempts + 1));
+          sessionStorage.setItem('__samayRedirectAttempts', String(attempts + 1));
         } catch (e) {}
         postBridge({
           type: 'PORTAL_STATUS',
@@ -1193,23 +1193,23 @@ export const CUE_EXTRACTOR_SCRIPT = `
     }
 
     if (forceEmit) {
-      window.__vuhooInspectDom();
+      window.__samayInspectDom();
     }
   };
 
-  window.__vuhooStopScanner = function () {
+  window.__samayStopScanner = function () {
     try {
       if (scanTimer) {
         clearTimeout(scanTimer);
         scanTimer = null;
       }
-      if (window.__vuhooCueIntervalId) {
-        clearInterval(window.__vuhooCueIntervalId);
-        window.__vuhooCueIntervalId = null;
+      if (window.__samayCueIntervalId) {
+        clearInterval(window.__samayCueIntervalId);
+        window.__samayCueIntervalId = null;
       }
-      if (window.__vuhooCueObserver) {
-        window.__vuhooCueObserver.disconnect();
-        window.__vuhooCueObserver = null;
+      if (window.__samayCueObserver) {
+        window.__samayCueObserver.disconnect();
+        window.__samayCueObserver = null;
       }
     } catch (e) {}
   };
@@ -1217,29 +1217,29 @@ export const CUE_EXTRACTOR_SCRIPT = `
   function scheduleScan() {
     if (scanTimer) clearTimeout(scanTimer);
     scanTimer = setTimeout(function () {
-      window.__vuhooScanCueAttendance(false);
+      window.__samayScanCueAttendance(false);
     }, 900);
   }
 
   try {
-    if (window.__vuhooCueObserver) {
-      window.__vuhooCueObserver.disconnect();
+    if (window.__samayCueObserver) {
+      window.__samayCueObserver.disconnect();
     }
     var observer = new MutationObserver(function () {
       scheduleScan();
     });
-    window.__vuhooCueObserver = observer;
+    window.__samayCueObserver = observer;
     if (document.body) {
       observer.observe(document.body, { childList: true, subtree: true });
     }
   } catch (e) {}
 
   scheduleScan();
-  if (window.__vuhooCueIntervalId) {
-    clearInterval(window.__vuhooCueIntervalId);
+  if (window.__samayCueIntervalId) {
+    clearInterval(window.__samayCueIntervalId);
   }
-  window.__vuhooCueIntervalId = setInterval(function () {
-    window.__vuhooScanCueAttendance(false);
+  window.__samayCueIntervalId = setInterval(function () {
+    window.__samayScanCueAttendance(false);
   }, 2200);
 })();
 true;

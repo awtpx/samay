@@ -149,6 +149,63 @@ void main() {
       expect(isPopupVersionLabel('POPUP:info:ALL:'), isTrue);
     });
 
+    test('parseGithubReleaseJson & mergeAppUpdatesNewestFirst prefer valid newest APK releases', () {
+      final parsed = parseGithubReleaseJson({
+        'tag_name': 'v1.0.14',
+        'name': 'Samay v1.0.14',
+        'body': 'Built-in GitHub updater',
+        'published_at': '2026-12-05T00:00:00Z',
+        'draft': false,
+        'prerelease': false,
+        'assets': [
+          {
+            'name': 'notes.txt',
+            'browser_download_url':
+                'https://github.com/awtpx/samay/releases/download/v1.0.14/notes.txt',
+          },
+          {
+            'name': 'Samay.apk',
+            'browser_download_url':
+                'https://github.com/awtpx/samay/releases/download/v1.0.14/Samay.apk',
+          },
+        ],
+      });
+      expect(parsed, isNotNull);
+      expect(parsed!.versionLabel, 'v1.0.14');
+      expect(
+        parsed.downloadUrl,
+        'https://github.com/awtpx/samay/releases/download/v1.0.14/Samay.apk',
+      );
+      expect(
+        ApkUpdaterService.isTrustedApkUrl(parsed.downloadUrl),
+        isTrue,
+      );
+
+      final rejectedEvil = parseGithubReleaseJson({
+        'tag_name': 'v1.0.99',
+        'assets': [
+          {
+            'name': 'Samay.apk',
+            'browser_download_url': 'https://evil.example.com/Samay.apk',
+          },
+        ],
+      });
+      expect(rejectedEvil, isNull);
+
+      final merged = mergeAppUpdatesNewestFirst([
+        const AppPatchUpdate(
+          id: 'db-1',
+          versionLabel: 'v1.0.11',
+          title: 'Old',
+          message: '',
+          downloadUrl: 'https://github.com/awtpx/samay/releases/download/v1.0.11/Samay.apk',
+          createdAt: '',
+        ),
+        parsed,
+      ]);
+      expect(merged.first.versionLabel, 'v1.0.14');
+    });
+
     test('countdown and urgency buckets', () {
       final now = 1000000000;
       expect(

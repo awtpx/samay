@@ -2,13 +2,70 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../constants/mock_data.dart';
 import '../../domain/models/academic_models.dart';
+import '../../utils/app_version.dart';
+import 'apk_updater_service.dart';
 import 'supabase_client_service.dart';
 
 const String academicAssetsBucket = 'academic-assets';
+const String githubLatestReleaseApiUrl =
+    'https://api.github.com/repos/awtpx/samay/releases/latest';
+
+AppPatchUpdate? parseGithubReleaseJson(Map<String, dynamic> release) {
+  if (release['draft'] == true || release['prerelease'] == true) return null;
+  final tagName = (release['tag_name']?.toString() ?? '').trim();
+  if (tagName.isEmpty || isPopupVersionLabel(tagName)) return null;
+
+  final assets = release['assets'];
+  String? apkUrl;
+  if (assets is List) {
+    for (final raw in assets.whereType<Map<dynamic, dynamic>>()) {
+      final asset = Map<String, dynamic>.from(raw);
+      final name = (asset['name']?.toString() ?? '').toLowerCase();
+      final candidate =
+          (asset['browser_download_url']?.toString() ?? '').trim();
+      if (!name.endsWith('.apk')) continue;
+      if (!ApkUpdaterService.isTrustedApkUrl(candidate)) continue;
+      apkUrl = candidate;
+      if (name == 'samay.apk') break;
+    }
+  }
+  if (apkUrl == null || apkUrl.isEmpty) return null;
+
+  final titleRaw = (release['name']?.toString() ?? '').trim();
+  final bodyRaw = (release['body']?.toString() ?? '').trim();
+  final publishedAt = (release['published_at']?.toString() ?? '').trim();
+  return AppPatchUpdate(
+    id: 'github:$tagName',
+    versionLabel: tagName,
+    title: titleRaw.isNotEmpty ? titleRaw : 'Samay $tagName',
+    message: bodyRaw.isNotEmpty
+        ? bodyRaw
+        : 'New Samay Android APK $tagName is available on GitHub.',
+    downloadUrl: apkUrl,
+    createdAt: publishedAt,
+  );
+}
+
+List<AppPatchUpdate> mergeAppUpdatesNewestFirst(List<AppPatchUpdate> items) {
+  final byVersion = <String, AppPatchUpdate>{};
+  for (final item in items) {
+    final key = parseVersionParts(item.versionLabel).join('.');
+    final existing = byVersion[key];
+    if (existing == null ||
+        (!ApkUpdaterService.isTrustedApkUrl(existing.downloadUrl) &&
+            ApkUpdaterService.isTrustedApkUrl(item.downloadUrl))) {
+      byVersion[key] = item;
+    }
+  }
+  final merged = byVersion.values.toList();
+  merged.sort((a, b) => compareVersions(b.versionLabel, a.versionLabel));
+  return merged;
+}
 
 String? sanitizeRemoteHttpUrl(String? rawUrl) {
   final value = (rawUrl ?? '').trim();
@@ -689,38 +746,54 @@ class AcademicService {
     }
   }
 
-  Future<AppPatchUpdate?> fetchLatestAppUpdate() async {
+  Future<AppPatchUpdate?> fetchLatestGithubRelease() async {
     try {
-      final rows = await _client
-          .from('app_updates')
-          .select()
-          .order('created_at', ascending: false)
-          .limit(12);
-      for (final r in (rows as List<dynamic>).whereType<Map<dynamic, dynamic>>()) {
-        final upd = AppPatchUpdate.fromJson(Map<String, dynamic>.from(r));
-        if (!upd.versionLabel.toUpperCase().startsWith('POPUP:')) {
-          return upd;
-        }
-      }
-    } catch (_) {}
-    return null;
+      final resp = await http
+          .get(
+            Uri.parse(githubLatestReleaseApiUrl),
+            headers: const {
+              'Accept': 'application/vnd.github+json',
+              'User-Agent': 'Samay-Updater',
+            },
+          )
+          .timeout(const Duration(seconds: 8));
+      if (resp.statusCode != 200) return null;
+      final decoded = jsonDecode(resp.body);
+      if (decoded is! Map<String, dynamic>) return null;
+      return parseGithubReleaseJson(decoded);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<AppPatchUpdate?> fetchLatestAppUpdate() async {
+    final updates = await fetchAppUpdates();
+    return updates.isNotEmpty ? updates.first : null;
   }
 
   Future<List<AppPatchUpdate>> fetchAppUpdates() async {
+    final List<AppPatchUpdate> supabaseUpdates = <AppPatchUpdate>[];
+    final Future<AppPatchUpdate?> ghFuture = fetchLatestGithubRelease();
+
     try {
       final rows = await _client
           .from('app_updates')
           .select()
           .order('created_at', ascending: false)
           .limit(30);
-      return (rows as List<dynamic>)
-          .whereType<Map<dynamic, dynamic>>()
-          .map((r) => AppPatchUpdate.fromJson(Map<String, dynamic>.from(r)))
-          .where((u) => !u.versionLabel.toUpperCase().startsWith('POPUP:'))
-          .toList();
-    } catch (_) {
-      return const [];
+      supabaseUpdates.addAll(
+        (rows as List<dynamic>)
+            .whereType<Map<dynamic, dynamic>>()
+            .map((r) => AppPatchUpdate.fromJson(Map<String, dynamic>.from(r)))
+            .where((u) => !u.versionLabel.toUpperCase().startsWith('POPUP:')),
+      );
+    } catch (_) {}
+
+    final ghRelease = await ghFuture;
+    if (ghRelease != null) {
+      supabaseUpdates.add(ghRelease);
     }
+    return mergeAppUpdatesNewestFirst(supabaseUpdates);
   }
 
   Future<AppPatchUpdate> publishAppUpdate({

@@ -1635,7 +1635,23 @@ class AppController extends ChangeNotifier {
     _otaStage = OtaUpdateStage.checking;
     _otaError = null;
     notifyListeners();
-    await refreshRemoteData();
+    if (_session != null) {
+      await refreshRemoteData();
+    } else {
+      _appUpdates = await _academic.fetchAppUpdates();
+      if (_appUpdates.isNotEmpty) {
+        final latest = _appUpdates.first;
+        final isNewer = isRemoteUpdateNewer(
+          latest.versionLabel,
+          installedVersion: _installedAppVersion,
+          installedBuildCode: _installedBuildCode,
+        );
+        if (isNewer && !kIsWeb) {
+          _pendingApkUpdate = latest;
+          _activePatchUpdate = latest;
+        }
+      }
+    }
     if (_pendingApkUpdate != null) {
       await startApkUpdateInstall(_pendingApkUpdate!);
     } else {

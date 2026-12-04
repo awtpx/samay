@@ -124,7 +124,8 @@ class ApkUpdaterService {
       );
       final status = result?['status']?.toString() ?? 'error';
       final filePath = result?['filePath']?.toString();
-      return ApkInstallResult(status: status, filePath: filePath);
+      final err = result?['error']?.toString();
+      return ApkInstallResult(status: status, filePath: filePath, error: err);
     } on PlatformException catch (e) {
       return ApkInstallResult(
         status: 'error',
@@ -149,6 +150,7 @@ class ApkUpdaterService {
       return ApkInstallResult(
         status: result?['status']?.toString() ?? 'error',
         filePath: filePath,
+        error: result?['error']?.toString(),
       );
     } on PlatformException catch (e) {
       return ApkInstallResult(

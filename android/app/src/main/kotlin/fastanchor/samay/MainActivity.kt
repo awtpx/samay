@@ -401,13 +401,15 @@ class MainActivity : FlutterActivity() {
                 val fileName = (call.argument<String>("fileName") ?: "Samay-update.apk")
                     .replace(Regex("[^A-Za-z0-9._-]"), "_")
                 thread {
+                    var activeConn: HttpURLConnection? = null
                     try {
                         val destDir = File(cacheDir, "apk-updates").apply { mkdirs() }
                         val destFile = File(destDir, fileName)
+                        val partFile = File(destDir, "$fileName.part")
                         var currentUrl = urlStr
                         var redirects = 0
                         lateinit var conn: HttpURLConnection
-                        while (redirects < 5) {
+                        while (redirects < 6) {
                             val parsed = URL(currentUrl)
                             if (parsed.protocol != "https" || !TRUSTED_APK_HOSTS.contains(parsed.host.lowercase())) {
                                 throw SecurityException("Untrusted APK host: ${parsed.host}")
@@ -416,10 +418,14 @@ class MainActivity : FlutterActivity() {
                                 instanceFollowRedirects = false
                                 connectTimeout = 20000
                                 readTimeout = 60000
+                                setRequestProperty("User-Agent", "Samay-Updater")
+                                setRequestProperty("Accept", "application/octet-stream")
                             }
+                            activeConn = conn
                             val code = conn.responseCode
                             if (code in 300..399) {
-                                currentUrl = conn.getHeaderField("Location") ?: break
+                                val loc = conn.getHeaderField("Location") ?: break
+                                currentUrl = URL(parsed, loc).toString()
                                 conn.disconnect()
                                 redirects++
                             } else {
@@ -431,15 +437,18 @@ class MainActivity : FlutterActivity() {
                         }
                         val total = conn.contentLengthLong
                         var received = 0L
+                        var lastEmitTime = 0L
                         conn.inputStream.use { input ->
-                            FileOutputStream(destFile).use { out ->
+                            FileOutputStream(partFile).use { out ->
                                 val buf = ByteArray(16384)
                                 while (true) {
                                     val n = input.read(buf)
                                     if (n <= 0) break
                                     out.write(buf, 0, n)
                                     received += n
-                                    if (total > 0) {
+                                    val now = System.currentTimeMillis()
+                                    if (total > 0 && (now - lastEmitTime >= 80 || received >= total)) {
+                                        lastEmitTime = now
                                         val p = received.toDouble() / total.toDouble()
                                         mainHandler.post {
                                             progressSink?.success(mapOf("progress" to p))
@@ -448,12 +457,21 @@ class MainActivity : FlutterActivity() {
                                 }
                             }
                         }
+                        if (destFile.exists()) destFile.delete()
+                        if (!partFile.renameTo(destFile)) {
+                            partFile.copyTo(destFile, overwrite = true)
+                            partFile.delete()
+                        }
                         val status = verifyAndLaunchApkInstaller(destFile)
                         mainHandler.post { result.success(status) }
                     } catch (e: Exception) {
                         mainHandler.post {
                             result.error("DOWNLOAD_ERR", e.message ?: "Download failed", null)
                         }
+                    } finally {
+                        try {
+                            activeConn?.disconnect()
+                        } catch (_: Exception) {}
                     }
                 }
             }
@@ -464,12 +482,12 @@ class MainActivity : FlutterActivity() {
 
     private fun verifyAndLaunchApkInstaller(apkFile: File): Map<String, String> {
         if (!apkFile.exists() || apkFile.length() < 100_000L) {
-            return mapOf("status" to "error")
+            return mapOf("status" to "error", "error" to "Downloaded file is missing or incomplete.")
         }
         val header = ByteArray(2)
         FileInputStream(apkFile).use { it.read(header) }
         if (header[0] != 0x50.toByte() || header[1] != 0x4B.toByte()) {
-            return mapOf("status" to "error")
+            return mapOf("status" to "error", "error" to "Downloaded file is not a valid APK archive.")
         }
 
         val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -479,9 +497,9 @@ class MainActivity : FlutterActivity() {
             PackageManager.GET_SIGNATURES
         }
         val archiveInfo = packageManager.getPackageArchiveInfo(apkFile.absolutePath, flags)
-            ?: return mapOf("status" to "error")
+            ?: return mapOf("status" to "error", "error" to "Could not read APK package metadata.")
         if (archiveInfo.packageName != packageName) {
-            return mapOf("status" to "error")
+            return mapOf("status" to "error", "error" to "APK package mismatch (${archiveInfo.packageName}).")
         }
         val installedInfo = packageManager.getPackageInfo(packageName, flags)
         val installedCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -497,13 +515,19 @@ class MainActivity : FlutterActivity() {
             archiveInfo.versionCode.toLong()
         }
         if (archiveCode < installedCode) {
-            return mapOf("status" to "error")
+            return mapOf(
+                "status" to "error",
+                "error" to "Downloaded APK version ($archiveCode) is older than installed ($installedCode)."
+            )
         }
 
         val installedSigs = signingCertDigests(installedInfo)
         val archiveSigs = signingCertDigests(archiveInfo)
         if (installedSigs.isEmpty() || archiveSigs != installedSigs) {
-            return mapOf("status" to "error")
+            return mapOf(
+                "status" to "error",
+                "error" to "APK signing certificate mismatch with installed app."
+            )
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
@@ -515,16 +539,24 @@ class MainActivity : FlutterActivity() {
             )
         }
 
-        val uri = FileProvider.getUriForFile(this, "$packageName.apkupdate.provider", apkFile)
-        val installIntent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, "application/vnd.android.package-archive")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        return try {
+            val uri = FileProvider.getUriForFile(this, "$packageName.apkupdate.provider", apkFile)
+            val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(installIntent)
+            mapOf(
+                "status" to "installer_launched",
+                "filePath" to apkFile.absolutePath
+            )
+        } catch (e: Exception) {
+            mapOf(
+                "status" to "error",
+                "filePath" to apkFile.absolutePath,
+                "error" to (e.message ?: "Could not launch Android package installer.")
+            )
         }
-        startActivity(installIntent)
-        return mapOf(
-            "status" to "installer_launched",
-            "filePath" to apkFile.absolutePath
-        )
     }
 
     private fun signingCertDigests(info: android.content.pm.PackageInfo): Set<String> {

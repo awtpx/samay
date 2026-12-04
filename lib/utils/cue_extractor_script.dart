@@ -20,6 +20,7 @@ String buildCueExtractorScript() {
   var lastPostedSignature = '';
   var lastSeenUrl = String(window.location.href || '');
   var scanTimer = null;
+  window.__samayScannerStopped = false;
 
   function postBridge(obj) {
     try {
@@ -30,6 +31,21 @@ String buildCueExtractorScript() {
         window.ReactNativeWebView.postMessage(payload);
       }
     } catch (e) {}
+  }
+
+  function emitPortalStatus(status, href, forceEmit) {
+    if (window.__samayScannerStopped) return;
+    var urlStr = String(href || window.location.href || '');
+    var statusSig = 'status:' + status + ':' + urlStr;
+    if (forceEmit || statusSig !== lastPostedSignature) {
+      lastPostedSignature = statusSig;
+      postBridge({
+        type: 'PORTAL_STATUS',
+        status: status,
+        url: urlStr,
+        title: String(document.title || ''),
+      });
+    }
   }
 
   function cleanText(el) {
@@ -1055,6 +1071,7 @@ String buildCueExtractorScript() {
       url: String(window.location.href || ''),
       title: String(document.title || ''),
     });
+    lastPostedSignature = 'status:signing_in:' + String(window.location.href || '');
     setTimeout(function () {
       try {
         var latest = findLoginElements();
@@ -1072,9 +1089,14 @@ String buildCueExtractorScript() {
   }
 
   function ensureVerificationWatcher() {
-    if (window.__samayVerifyPollId) return;
+    if (window.__samayVerifyPollId || window.__samayScannerStopped) return;
     window.__samayVerifyPollId = setInterval(function () {
       try {
+        if (window.__samayScannerStopped) {
+          clearInterval(window.__samayVerifyPollId);
+          window.__samayVerifyPollId = null;
+          return;
+        }
         var found = findLoginElements();
         if (!found || window.__samayAutoLoginAttempted) {
           clearInterval(window.__samayVerifyPollId);
@@ -1093,18 +1115,14 @@ String buildCueExtractorScript() {
 
   window.__samayFillCueCredentials = function (username, password, autoSubmit) {
     try {
+      if (window.__samayScannerStopped) return false;
       var hostLower = String(window.location.hostname || '').toLowerCase();
       if (!isChristUniversityHost(hostLower)) return false;
       var v = getVerificationState();
       var found = findLoginElements();
       if (!found) {
         if (v.required && !v.verified) {
-          postBridge({
-            type: 'PORTAL_STATUS',
-            status: 'cloudflare_check',
-            url: String(window.location.href || ''),
-            title: String(document.title || ''),
-          });
+          emitPortalStatus('cloudflare_check', window.location.href, false);
         }
         return false;
       }
@@ -1139,12 +1157,7 @@ String buildCueExtractorScript() {
       if (v.required && !v.verified) {
         window.__samayWaitingVerification = true;
         ensureVerificationWatcher();
-        postBridge({
-          type: 'PORTAL_STATUS',
-          status: 'cloudflare_check',
-          url: String(window.location.href || ''),
-          title: String(document.title || ''),
-        });
+        emitPortalStatus('cloudflare_check', window.location.href, false);
         return true;
       }
 
@@ -1153,18 +1166,14 @@ String buildCueExtractorScript() {
         window.__samaySubmitScheduled = true;
         setTimeout(function () {
           window.__samaySubmitScheduled = false;
+          if (window.__samayScannerStopped) return;
           var latest = findLoginElements();
           if (!latest) return;
           var latestV = getVerificationState();
           if ((latestV.required && !latestV.verified) || (latest.submitBtn && latest.submitBtn.disabled)) {
             window.__samayWaitingVerification = true;
             ensureVerificationWatcher();
-            postBridge({
-              type: 'PORTAL_STATUS',
-              status: 'cloudflare_check',
-              url: String(window.location.href || ''),
-              title: String(document.title || ''),
-            });
+            emitPortalStatus('cloudflare_check', window.location.href, false);
             return;
           }
           trySubmitAfterVerification(latest);
@@ -1358,6 +1367,7 @@ String buildCueExtractorScript() {
   };
 
   window.__samayScanCueAttendance = function (forceEmit) {
+    if (window.__samayScannerStopped) return;
     var currentHref = String(window.location.href || '');
     if (currentHref !== lastSeenUrl) {
       lastSeenUrl = currentHref;
@@ -1480,6 +1490,7 @@ String buildCueExtractorScript() {
   };
 
   window.__samayStopScanner = function () {
+    window.__samayScannerStopped = true;
     try {
       if (scanTimer) {
         clearTimeout(scanTimer);
@@ -1501,9 +1512,12 @@ String buildCueExtractorScript() {
   };
 
   function scheduleScan() {
+    if (window.__samayScannerStopped) return;
     if (scanTimer) clearTimeout(scanTimer);
     scanTimer = setTimeout(function () {
-      window.__samayScanCueAttendance(false);
+      if (!window.__samayScannerStopped) {
+        window.__samayScanCueAttendance(false);
+      }
     }, 900);
   }
 

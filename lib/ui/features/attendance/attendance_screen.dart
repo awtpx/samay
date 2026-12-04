@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -26,6 +28,8 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   CueCredentials? _savedCredentials;
   bool _loading = true;
   bool _silentSyncing = false;
+  bool _syncModalOpen = false;
+  Timer? _silentSyncWatchdog;
   String _query = '';
   String _filter = 'all'; // 'all' | 'below75' | 'eligible'
   final Map<String, SubjectSimDelta> _simMap = {};
@@ -34,6 +38,12 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   void initState() {
     super.initState();
     Future.microtask(_loadInitial);
+  }
+
+  @override
+  void dispose() {
+    _silentSyncWatchdog?.cancel();
+    super.dispose();
   }
 
   Future<void> _loadInitial() async {
@@ -50,6 +60,8 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   }
 
   Future<void> _handleSynced(AttendanceSnapshot snap) async {
+    _silentSyncWatchdog?.cancel();
+    _silentSyncWatchdog = null;
     final app = context.read<AppController>();
     final uid = app.session?.user.id ?? app.profile.id;
     await app.attendanceCache.writeAttendanceSnapshot(uid, snap);
@@ -76,23 +88,48 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     }
   }
 
-  void _openSyncModal() {
+  Future<void> _openSyncModal() async {
+    if (_syncModalOpen || !mounted) return;
+    _silentSyncWatchdog?.cancel();
+    _silentSyncWatchdog = null;
+    setState(() {
+      _silentSyncing = false;
+      _syncModalOpen = true;
+    });
     final app = context.read<AppController>();
     final uid = app.session?.user.id ?? app.profile.id;
-    CueSyncModal.show(
-      context,
-      userId: uid,
-      savedCredentials: _savedCredentials,
-      onCredentialsCaptured: _handleCredentialsCaptured,
-      onSynced: _handleSynced,
-    );
+    try {
+      await CueSyncModal.show(
+        context,
+        userId: uid,
+        savedCredentials: _savedCredentials,
+        onCredentialsCaptured: _handleCredentialsCaptured,
+        onSynced: _handleSynced,
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _syncModalOpen = false);
+      }
+    }
+  }
+
+  void _promoteSilentSyncToModal() {
+    _silentSyncWatchdog?.cancel();
+    _silentSyncWatchdog = null;
+    if (!mounted || !_silentSyncing || _syncModalOpen) return;
+    _openSyncModal();
   }
 
   /// Attempts an automatic background CUE check when saved credentials exist.
-  /// If CUE needs interactive login or Cloudflare verification, opens the visible modal.
+  /// If CUE needs interactive login or Cloudflare verification, opens the visible modal once.
   void _startSmartSync() {
+    if (_syncModalOpen || _silentSyncing || !mounted) return;
     if (!kIsWeb && _savedCredentials != null) {
+      _silentSyncWatchdog?.cancel();
       setState(() => _silentSyncing = true);
+      _silentSyncWatchdog = Timer(const Duration(seconds: 18), () {
+        _promoteSilentSyncToModal();
+      });
     } else {
       _openSyncModal();
     }
@@ -206,7 +243,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
       body: Stack(
         children: [
           const AtomBackground(),
-          if (!kIsWeb && _silentSyncing && _savedCredentials != null)
+          if (!kIsWeb && _silentSyncing && _savedCredentials != null && !_syncModalOpen)
             CuePortalWebView(
               userId: uid,
               initialUrl: cueAttendanceUrl,
@@ -214,17 +251,14 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
               silent: true,
               onAttendanceExtracted: _handleSynced,
               onStatusChange: (status) {
-                if (status == 'cloudflare_check' && mounted) {
-                  setState(() => _silentSyncing = false);
-                  _openSyncModal();
+                if ((status == 'cloudflare_check' ||
+                        status == 'authenticated_browsing') &&
+                    mounted) {
+                  _promoteSilentSyncToModal();
                 }
               },
-              onAutoLoginFailed: (_) {
-                if (mounted) {
-                  setState(() => _silentSyncing = false);
-                  _openSyncModal();
-                }
-              },
+              onAutoLoginFailed: (_) => _promoteSilentSyncToModal(),
+              onLoadError: (_) => _promoteSilentSyncToModal(),
             ),
           SafeArea(
             child: Column(

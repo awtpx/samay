@@ -53,6 +53,7 @@ class _CueSyncModalState extends State<CueSyncModal> {
   String _currentUrl = cueAttendanceUrl;
   String? _errorBanner;
   String? _inspectSummary;
+  bool _syncedOnce = false;
 
   String get _statusLabel {
     switch (_status) {
@@ -159,26 +160,33 @@ class _CueSyncModalState extends State<CueSyncModal> {
               ),
               child: Row(
                 children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: tokens.accentSoft,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      _statusLabel,
-                      style: app.fontStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: tokens.accentText,
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: tokens.accentSoft,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          _statusLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: app.fontStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: tokens.accentText,
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                  const Spacer(),
                   if (!kIsWeb) ...[
+                    const SizedBox(width: 4),
                     IconButton(
                       visualDensity: VisualDensity.compact,
                       onPressed: _portalCtrl.goBack,
@@ -191,15 +199,21 @@ class _CueSyncModalState extends State<CueSyncModal> {
                     ),
                     if (offAttendance)
                       TextButton.icon(
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                        ),
                         onPressed: _portalCtrl.navigateToAttendance,
                         icon: const Icon(LucideIcons.externalLink, size: 13),
                         label: const Text('Attendance'),
                       ),
+                    const SizedBox(width: 4),
                     FilledButton.icon(
                       style: FilledButton.styleFrom(
                         backgroundColor: tokens.accent,
                         foregroundColor: tokens.accentInk,
                         visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
                       ),
                       onPressed: () {
                         _portalCtrl.scanNow();
@@ -281,6 +295,8 @@ class _CueSyncModalState extends State<CueSyncModal> {
                 onLoadError: (err) => setState(() => _errorBanner = err),
                 onDomInspect: (info) => setState(() => _inspectSummary = info),
                 onAttendanceExtracted: (snap) {
+                  if (_syncedOnce) return;
+                  _syncedOnce = true;
                   widget.onSynced(snap);
                   if (mounted) Navigator.of(context).pop();
                 },

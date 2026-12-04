@@ -47,58 +47,73 @@ class PlatformCuePortalWebView extends StatefulWidget {
 }
 
 class _PlatformCuePortalWebViewState extends State<PlatformCuePortalWebView> {
-  late final WebViewController _webView;
+  WebViewController? _webView;
   Timer? _autoLoginWatchdog;
+  bool _disposed = false;
+  bool _attendanceEmitted = false;
+  String? _lastCredentialsFillUrl;
 
   @override
   void initState() {
     super.initState();
-    _webView = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..addJavaScriptChannel(
-        'SamayCueBridge',
-        onMessageReceived: (msg) => _handleBridgeMessage(msg.message),
-      )
-      ..setNavigationDelegate(
-        NavigationDelegate(
-          onNavigationRequest: (req) {
-            final uri = Uri.tryParse(req.url);
-            if (uri == null || uri.scheme.toLowerCase() != 'https') {
-              return NavigationDecision.prevent;
-            }
-            return NavigationDecision.navigate;
-          },
-          onPageStarted: (url) {
-            widget.onUrlChange?.call(url);
-            widget.onStatusChange?.call('loading');
-          },
-          onPageFinished: (url) async {
-            widget.onUrlChange?.call(url);
-            await _injectExtractor();
-          },
-          onWebResourceError: (err) {
-            widget.onLoadError?.call(err.description);
-          },
-        ),
-      )
-      ..loadRequest(Uri.parse(widget.initialUrl));
+    WebViewController? controller;
+    try {
+      controller = WebViewController()
+        ..setJavaScriptMode(JavaScriptMode.unrestricted)
+        ..addJavaScriptChannel(
+          'SamayCueBridge',
+          onMessageReceived: (msg) => _handleBridgeMessage(msg.message),
+        )
+        ..setNavigationDelegate(
+          NavigationDelegate(
+            onNavigationRequest: (req) {
+              final uri = Uri.tryParse(req.url);
+              if (uri == null || uri.scheme.toLowerCase() != 'https') {
+                return NavigationDecision.prevent;
+              }
+              return NavigationDecision.navigate;
+            },
+            onPageStarted: (url) {
+              _lastCredentialsFillUrl = null;
+              if (!mounted || _disposed) return;
+              widget.onUrlChange?.call(url);
+              widget.onStatusChange?.call('loading');
+            },
+            onPageFinished: (url) async {
+              if (!mounted || _disposed) return;
+              widget.onUrlChange?.call(url);
+              await _injectExtractor();
+            },
+            onWebResourceError: (err) {
+              if (!mounted || _disposed) return;
+              widget.onLoadError?.call(err.description);
+            },
+          ),
+        )
+        ..loadRequest(Uri.parse(widget.initialUrl));
+    } catch (_) {
+      // Desktop / widget-test host without a native WebViewPlatform registered.
+      controller = null;
+    }
+    _webView = controller;
 
-    widget.controllerRef?.onReload = () => _webView.reload();
+    widget.controllerRef?.onReload = () => _webView?.reload();
     widget.controllerRef?.onGoBack = () async {
-      if (await _webView.canGoBack()) {
-        await _webView.goBack();
+      final wv = _webView;
+      if (wv != null && await wv.canGoBack()) {
+        await wv.goBack();
       }
     };
     widget.controllerRef?.onNavigateToAttendance = () {
-      _webView.loadRequest(Uri.parse(cueAttendanceUrl));
+      _webView?.loadRequest(Uri.parse(cueAttendanceUrl));
     };
     widget.controllerRef?.onScanNow = () {
-      _webView.runJavaScript(
+      _webView?.runJavaScript(
         'if (window.__samayScanCueAttendance) { window.__samayScanCueAttendance(true); }',
       );
     };
     widget.controllerRef?.onInspectDom = () {
-      _webView.runJavaScript(
+      _webView?.runJavaScript(
         'if (window.__samayInspectDom) { window.__samayInspectDom(); }',
       );
     };
@@ -115,11 +130,12 @@ class _PlatformCuePortalWebViewState extends State<PlatformCuePortalWebView> {
 
   Future<void> _injectExtractor() async {
     try {
-      await _webView.runJavaScript(buildCueExtractorScript());
+      await _webView?.runJavaScript(buildCueExtractorScript());
     } catch (_) {}
   }
 
   Future<void> _handleBridgeMessage(String raw) async {
+    if (!mounted || _disposed || _attendanceEmitted) return;
     try {
       final decoded = jsonDecode(raw);
       if (decoded is! Map<String, dynamic>) return;
@@ -131,11 +147,14 @@ class _PlatformCuePortalWebViewState extends State<PlatformCuePortalWebView> {
           final url = decoded['url']?.toString() ?? '';
           if (url.isNotEmpty) widget.onUrlChange?.call(url);
           widget.onStatusChange?.call(status);
+          final fillKey = url.isNotEmpty ? url : widget.initialUrl;
           if ((status == 'auth_required' || status == 'cloudflare_check') &&
-              widget.savedCredentials != null) {
+              widget.savedCredentials != null &&
+              _lastCredentialsFillUrl != fillKey) {
+            _lastCredentialsFillUrl = fillKey;
             final u = jsonEncode(widget.savedCredentials!.username);
             final p = jsonEncode(widget.savedCredentials!.password);
-            await _webView.runJavaScript(
+            await _webView?.runJavaScript(
               'if (window.__samayFillCueCredentials) { window.__samayFillCueCredentials($u, $p, true); }',
             );
             if (status == 'cloudflare_check') {
@@ -171,12 +190,15 @@ class _PlatformCuePortalWebViewState extends State<PlatformCuePortalWebView> {
           if (payload is Map<String, dynamic>) {
             final snap = normalizeAttendanceSnapshot(payload, widget.userId);
             if (snap != null) {
-              if (widget.silent) {
-                await _webView.runJavaScript(
+              _attendanceEmitted = true;
+              try {
+                await _webView?.runJavaScript(
                   'if (window.__samayStopScanner) { window.__samayStopScanner(); }',
                 );
+              } catch (_) {}
+              if (mounted && !_disposed) {
+                widget.onAttendanceExtracted?.call(snap);
               }
-              widget.onAttendanceExtracted?.call(snap);
             }
           }
           break;
@@ -192,12 +214,32 @@ class _PlatformCuePortalWebViewState extends State<PlatformCuePortalWebView> {
 
   @override
   void dispose() {
+    _disposed = true;
     _autoLoginWatchdog?.cancel();
+    try {
+      _webView?.runJavaScript(
+        'if (window.__samayStopScanner) { window.__samayStopScanner(); }',
+      );
+    } catch (_) {}
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final wv = _webView;
+    if (wv == null) {
+      return widget.silent
+          ? const SizedBox.shrink()
+          : const Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text(
+                  'Embedded CUE portal browser is only available on mobile devices.',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            );
+    }
     if (widget.silent) {
       return IgnorePointer(
         child: Opacity(
@@ -205,11 +247,11 @@ class _PlatformCuePortalWebViewState extends State<PlatformCuePortalWebView> {
           child: SizedBox(
             width: 1,
             height: 1,
-            child: WebViewWidget(controller: _webView),
+            child: WebViewWidget(controller: wv),
           ),
         ),
       );
     }
-    return WebViewWidget(controller: _webView);
+    return WebViewWidget(controller: wv);
   }
 }

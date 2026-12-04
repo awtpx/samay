@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -228,6 +229,8 @@ void main() {
       expect(script, contains('maybeOpenCourseOverview'));
       expect(script, contains('opening_course_overview'));
       expect(script, contains('__samayOpenCourseOverview'));
+      expect(script, contains('emitPortalStatus'));
+      expect(script, contains('__samayScannerStopped'));
     });
   });
 
@@ -601,6 +604,18 @@ void main() {
       await tester.tap(find.text('Reset Preview'));
       await tester.pump();
       expect(find.text('Reset Preview'), findsNothing);
+
+      // Tapping resync multiple times opens only a single CUE Portal Sync sheet.
+      await tester.ensureVisible(find.text('Sync Portal'));
+      await tester.tap(find.text('Sync Portal'));
+      await tester.tap(find.text('Sync Portal'), warnIfMissed: false);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('CUE Portal Sync'), findsOneWidget);
+      await tester.tap(find.byIcon(LucideIcons.x));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('CUE Portal Sync'), findsNothing);
 
       // 4. AdminScreen cycles through all admin management tabs cleanly without overflow.
       await tester.pumpWidget(

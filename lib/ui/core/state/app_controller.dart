@@ -1,0 +1,1663 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../../constants/mock_data.dart';
+import '../../../data/services/academic_service.dart';
+import '../../../data/services/apk_updater_service.dart';
+import '../../../data/services/attendance_cache_service.dart';
+import '../../../data/services/cache_service.dart';
+import '../../../data/services/connectivity_service.dart';
+import '../../../data/services/device_reliability_service.dart';
+import '../../../data/services/notification_service.dart';
+import '../../../data/services/offline_asset_service.dart';
+import '../../../data/services/supabase_client_service.dart';
+import '../../../domain/models/academic_models.dart';
+import '../../../utils/app_version.dart';
+import '../theme/app_fonts.dart';
+import '../theme/app_tokens.dart';
+
+enum SyncStatus { local, syncing, synced, error }
+
+enum OtaUpdateStage {
+  idle,
+  checking,
+  downloading,
+  installing,
+  applying,
+  ready,
+  upToDate,
+  error,
+}
+
+class AppPopupItem {
+  const AppPopupItem({
+    required this.id,
+    required this.isSuccess,
+    required this.title,
+    required this.message,
+    this.code,
+  });
+
+  final String id;
+  final bool isSuccess;
+  final String title;
+  final String message;
+  final String? code;
+}
+
+class AppToastItem {
+  const AppToastItem({
+    required this.id,
+    required this.isSuccess,
+    required this.message,
+  });
+
+  final String id;
+  final bool isSuccess;
+  final String message;
+}
+
+class AppController extends ChangeNotifier {
+  AppController({
+    required AcademicService academicService,
+    required CacheService cacheService,
+    required AttendanceCacheService attendanceCacheService,
+    required DeviceReliabilityService reliabilityService,
+    required ApkUpdaterService apkUpdaterService,
+    required NotificationService notificationService,
+    required OfflineAssetService offlineAssetService,
+    required ConnectivityService connectivityService,
+  }) : _academic = academicService,
+       _cache = cacheService,
+       attendanceCache = attendanceCacheService,
+       _reliability = reliabilityService,
+       apkUpdater = apkUpdaterService,
+       notifications = notificationService,
+       offlineAssets = offlineAssetService,
+       connectivity = connectivityService {
+    _connectivityListener = () {
+      notifyListeners();
+      if (connectivity.isOnline && isSignedIn) {
+        unawaited(refreshRemoteData());
+      }
+    };
+    connectivity.addListener(_connectivityListener);
+  }
+
+  final AcademicService _academic;
+  final CacheService _cache;
+  final AttendanceCacheService attendanceCache;
+  final DeviceReliabilityService _reliability;
+  final ApkUpdaterService apkUpdater;
+  final NotificationService notifications;
+  final OfflineAssetService offlineAssets;
+  final ConnectivityService connectivity;
+
+  late final VoidCallback _connectivityListener;
+
+  static const String _customThemesKey = 'samay_custom_themes_v1';
+
+  // Theme (Light-only per design.md)
+  final AppThemeMode _themeMode = AppThemeMode.light;
+  AppThemeMode get themeMode => _themeMode;
+
+  final Map<AppThemeMode, CustomThemePalette> _customThemes = {};
+  Map<AppThemeMode, CustomThemePalette> get customThemes =>
+      Map.unmodifiable(_customThemes);
+
+  AppThemeTokens get tokens =>
+      buildThemeTokens(AppThemeMode.light, _customThemes[AppThemeMode.light]);
+
+  TextStyle fontStyle({
+    double fontSize = 14,
+    FontWeight fontWeight = FontWeight.w400,
+    Color? color,
+    double? height,
+    double? letterSpacing,
+    bool tabularNums = false,
+    bool mono = false,
+  }) => AppFontStyles.style(
+    fontSize: fontSize,
+    fontWeight: fontWeight,
+    color: color ?? tokens.inkPrimary,
+    height: height,
+    letterSpacing: letterSpacing,
+    tabularNums: tabularNums,
+    mono: mono,
+  );
+
+  // Auth & Session
+  bool _authReady = false;
+  bool get authReady => _authReady;
+
+  bool _isAuthenticated = false;
+  bool get isAuthenticated => _isAuthenticated;
+
+  Session? _session;
+  Session? get session => _session;
+  bool get isSignedIn => _session != null || _isAuthenticated;
+
+  UserProfileRecord _profile = UserProfileRecord.defaults;
+  UserProfileRecord get profile => _profile;
+
+  UserRole _role = UserRole.student;
+  UserRole get role => _role;
+  bool get canPublish =>
+      _role == UserRole.crFaculty || _role == UserRole.admin;
+
+  @visibleForTesting
+  void debugSetRoleForTest(UserRole nextRole) {
+    _role = nextRole;
+    notifyListeners();
+  }
+
+  // Data collections
+  List<DeadlineItem> _deadlines = const [];
+  List<DeadlineItem> get deadlines => _deadlines;
+
+  List<AssetItem> _assets = const [];
+  List<AssetItem> get assets => _assets;
+
+  List<ClassRoom> _rooms = const [];
+  List<ClassRoom> get rooms => _rooms;
+
+  List<CourseInfo> _subjects = const [];
+  List<CourseInfo> get subjects => _subjects;
+
+  List<CourseInfo> get classSubjects {
+    if (_subjects.isEmpty) return defaultCourses;
+    if (_role == UserRole.admin || _profile.roomId == null) return _subjects;
+    final filtered = _subjects
+        .where((s) => s.roomId == null || s.roomId == _profile.roomId)
+        .toList();
+    return filtered.isNotEmpty ? filtered : _subjects;
+  }
+
+  List<RoomParticipant> _participants = const [];
+  List<RoomParticipant> get participants => _participants;
+
+  List<RoomMember> _roomMembers = const [];
+  List<RoomMember> get roomMembers => _roomMembers;
+
+  bool _roomMembersUnavailable = false;
+  bool get roomMembersUnavailable => _roomMembersUnavailable;
+
+  Map<String, String> _memberLastSeenMap = const {};
+  Map<String, String> get memberLastSeenMap => _memberLastSeenMap;
+
+  Set<String> _onlineMemberIds = const {};
+  Set<String> get onlineMemberIds => _onlineMemberIds;
+
+  // Preferences
+  Map<String, bool> _courseAlerts = const {};
+  Map<String, bool> get courseAlerts => _courseAlerts;
+
+  ReminderPrefs _reminderPrefs = ReminderPrefs.defaults;
+  ReminderPrefs get reminderPrefs => _reminderPrefs;
+
+  int _scheduledAlertCount = 0;
+  int get scheduledAlertCount => _scheduledAlertCount;
+
+  int _pendingCompletionCount = 0;
+  int get pendingCompletionCount => _pendingCompletionCount;
+
+  // Search & UI Overlays
+  String _searchQuery = '';
+  String get searchQuery => _searchQuery;
+
+  bool _isSearchOpen = false;
+  bool get isSearchOpen => _isSearchOpen;
+
+  bool _isCreateSheetOpen = false;
+  bool get isCreateSheetOpen => _isCreateSheetOpen;
+
+  String _createTab = 'deadline';
+  String get createTab => _createTab;
+
+  String? _previewAssetId;
+  AssetItem? get previewAsset {
+    if (_previewAssetId == null) return null;
+    for (final a in _assets) {
+      if (a.id == _previewAssetId) return a;
+    }
+    return null;
+  }
+
+  SyncStatus _syncStatus = SyncStatus.local;
+  SyncStatus get syncStatus => _syncStatus;
+
+  String? _syncMessage;
+  String? get syncMessage => _syncMessage;
+
+  // Popups & Toasts
+  final List<AppPopupItem> _popupQueue = [];
+  AppPopupItem? get activePopup =>
+      _popupQueue.isNotEmpty ? _popupQueue.first : null;
+  int get popupQueueCount => _popupQueue.length;
+
+  AppToastItem? _activeToast;
+  AppToastItem? get activeToast => _activeToast;
+  Timer? _toastTimer;
+
+  // App Updates & Broadcasts
+  String _installedAppVersion = fallbackAppVersion;
+  String get installedAppVersion => _installedAppVersion;
+  int _installedBuildCode = fallbackBuildCode;
+  int get installedBuildCode => _installedBuildCode;
+  String get installedAppDisplayVersion => _installedAppVersion;
+
+  List<AppPatchUpdate> _appUpdates = const [];
+  List<AppPatchUpdate> get appUpdates => _appUpdates;
+
+  AppPatchUpdate? _activePatchUpdate;
+  AppPatchUpdate? get activePatchUpdate => _activePatchUpdate;
+
+  AppPatchUpdate? _pendingApkUpdate;
+  AppPatchUpdate? get pendingApkUpdate => _pendingApkUpdate;
+
+  AppPatchUpdate? _apkUpdateTarget;
+  AppPatchUpdate? get apkUpdateTarget => _apkUpdateTarget;
+
+  String? _apkDownloadedFilePath;
+  bool _apkNeedsPermission = false;
+  bool get apkNeedsPermission => _apkNeedsPermission;
+
+  OtaUpdateStage _otaStage = OtaUpdateStage.idle;
+  OtaUpdateStage get otaStage => _otaStage;
+  double _otaProgress = 0;
+  double get otaProgress => _otaProgress;
+  String? _otaError;
+  String? get otaError => _otaError;
+  String? _otaTargetVersion;
+  String? get otaTargetVersion => _otaTargetVersion;
+  bool _shouldShowUpdateScreen = false;
+  bool get shouldShowUpdateScreen => _shouldShowUpdateScreen;
+
+  List<AdminPopupMessage> _adminPopups = const [];
+  List<AdminPopupMessage> get adminPopups => _adminPopups;
+
+  AdminPopupMessage? _activeAdminPopup;
+  AdminPopupMessage? get activeAdminPopup => _activeAdminPopup;
+
+  // Reliability
+  ReliabilityPermissionStatus? _reliabilityStatus;
+  ReliabilityPermissionStatus? get reliabilityStatus => _reliabilityStatus;
+  bool _reliabilityPromptVisible = false;
+  bool get reliabilityPromptVisible => _reliabilityPromptVisible;
+  bool _checkingReliability = false;
+  bool get checkingReliability => _checkingReliability;
+  bool _pushTokenRegistered = false;
+  bool get pushTokenRegistered => _pushTokenRegistered;
+
+  bool get isOnline => connectivity.isOnline;
+
+  StreamSubscription<AuthState>? _authSub;
+  RealtimeChannel? _realtimeChannel;
+  Timer? _presenceTimer;
+  Timer? _expiryPruneTimer;
+  bool _syncInFlight = false;
+  bool _initialized = false;
+
+  Future<void> initialize() async {
+    if (_initialized) return;
+    _initialized = true;
+
+    await _loadThemePrefs();
+    await _loadPackageVersion();
+    await notifications.initialize();
+
+    final client = SupabaseClientService.client;
+    _authSub = client.auth.onAuthStateChange.listen(
+      (data) {
+        unawaited(_handleAuthChange(data.event, data.session));
+      },
+      onError: (_) {},
+    );
+
+    final currentSession = client.auth.currentSession;
+    if (currentSession != null) {
+      _session = currentSession;
+      _isAuthenticated = true;
+      await _hydrateCachedState(currentSession.user.id);
+      _authReady = true;
+      notifyListeners();
+      unawaited(refreshRemoteData());
+      _setupRealtime();
+      _startPeriodicTimers();
+    } else {
+      final lastUid = await _cache.readLastActiveUserId();
+      final vault = await _cache.readAuthVaultRecord();
+      if (lastUid != null && vault != null && vault.userId == lastUid) {
+        await _hydrateCachedState(lastUid);
+        if (vault.password != null && vault.password!.isNotEmpty) {
+          try {
+            final res = await client.auth.signInWithPassword(
+              email: vault.email,
+              password: vault.password!,
+            );
+            _session = res.session;
+            _isAuthenticated = res.session != null;
+          } catch (_) {
+            // Keep cached offline view if network unavailable
+            _isAuthenticated = !connectivity.isOnline;
+          }
+        }
+      }
+      _authReady = true;
+      notifyListeners();
+      if (_session != null) {
+        unawaited(refreshRemoteData());
+        _setupRealtime();
+        _startPeriodicTimers();
+      }
+    }
+  }
+
+  Future<void> _loadPackageVersion() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      if (info.version.trim().isNotEmpty) {
+        _installedAppVersion = info.version.trim();
+      }
+      _installedBuildCode =
+          int.tryParse(info.buildNumber.trim()) ?? fallbackBuildCode;
+    } catch (_) {}
+  }
+
+  Future<void> _loadThemePrefs() async {
+    try {
+      final sp = await SharedPreferences.getInstance();
+      final customRaw = sp.getString(_customThemesKey);
+      if (customRaw != null && customRaw.isNotEmpty) {
+        final decoded = jsonDecode(customRaw);
+        if (decoded is Map && decoded['light'] is Map) {
+          _customThemes[AppThemeMode.light] = CustomThemePalette.fromJson(
+            Map<String, dynamic>.from(decoded['light'] as Map),
+          );
+        }
+      }
+    } catch (_) {}
+  }
+
+  Future<void> saveCustomTheme(
+    AppThemeMode mode,
+    CustomThemePalette palette,
+  ) async {
+    _customThemes[AppThemeMode.light] = palette;
+    notifyListeners();
+    try {
+      final sp = await SharedPreferences.getInstance();
+      final payload = {AppThemeMode.light.name: palette.toJson()};
+      await sp.setString(_customThemesKey, jsonEncode(payload));
+    } catch (_) {}
+  }
+
+  Future<void> resetCustomTheme(AppThemeMode mode) async {
+    _customThemes.remove(AppThemeMode.light);
+    notifyListeners();
+    try {
+      final sp = await SharedPreferences.getInstance();
+      await sp.remove(_customThemesKey);
+    } catch (_) {}
+  }
+
+  Future<void> _hydrateCachedState(String userId) async {
+    final cached = await _cache.readCachedAppState(userId);
+    if (cached == null) return;
+    _profile = cached.profile;
+    _role = cached.role;
+    _courseAlerts = cached.courseAlerts;
+    _reminderPrefs = await notifications.mergeWithDeviceSoundPrefs(
+      cached.reminderPrefs,
+    );
+    final pending = await _cache.readPendingCompletions(userId);
+    _pendingCompletionCount = pending.length;
+    _deadlines = _cache.applyPendingCompletions(cached.deadlines, pending);
+    _assets = cached.assets;
+    _subjects = cached.subjects;
+    _rooms = cached.rooms;
+    _participants = cached.participants;
+    _roomMembers = cached.roomMembers;
+    notifyListeners();
+  }
+
+  Future<void> _handleAuthChange(AuthChangeEvent event, Session? next) async {
+    _session = next;
+    if (next != null) {
+      _isAuthenticated = true;
+      await _cache.writeLastActiveUserId(next.user.id);
+      await _hydrateCachedState(next.user.id);
+      _setupRealtime();
+      _startPeriodicTimers();
+      unawaited(refreshRemoteData());
+    } else if (event == AuthChangeEvent.signedOut) {
+      _isAuthenticated = false;
+      _teardownRealtime();
+      _stopPeriodicTimers();
+    }
+    notifyListeners();
+  }
+
+  Future<String?> signInWithEmail(String email, String password) async {
+    if (!isSupabaseConfigured) {
+      return 'Cloud authentication service is unavailable.';
+    }
+    final cleaned = email.trim().toLowerCase();
+    final targetEmail = cleaned == 'maxpain'
+        ? 'maxpain@academicshub.com'
+        : cleaned;
+    try {
+      final res = await retryOnNetworkGlitch(
+        () => SupabaseClientService.client.auth.signInWithPassword(
+          email: targetEmail,
+          password: password,
+        ),
+      );
+      final ses = res.session;
+      if (ses == null) return 'Unable to start session. Please try again.';
+      _session = ses;
+      _isAuthenticated = true;
+      await _cache.writeLastActiveUserId(ses.user.id);
+      await _cache.writeAuthVaultRecord(
+        AuthVaultRecord(
+          userId: ses.user.id,
+          email: targetEmail,
+          password: password,
+          accessToken: ses.accessToken,
+          refreshToken: ses.refreshToken,
+          expiresAt: ses.expiresAt,
+          savedAt: DateTime.now().millisecondsSinceEpoch,
+        ),
+      );
+      notifyListeners();
+      unawaited(refreshRemoteData());
+      return null;
+    } catch (err) {
+      if (isNetworkError(err)) {
+        unawaited(connectivity.checkNow());
+      }
+      return extractErrorInfo(
+        err,
+        fallbackMessage: 'Unable to sign in. Please try again.',
+      ).message;
+    }
+  }
+
+  Future<({String? error, bool needsEmailConfirm})> signUpWithEmail({
+    required String email,
+    required String password,
+    required String fullName,
+    required String rollNumber,
+    required String roomCode,
+  }) async {
+    try {
+      await _academic.registerWithRoomCode(
+        roomCode: roomCode,
+        email: email,
+        password: password,
+        fullName: fullName,
+        rollNumber: rollNumber,
+      );
+      final signInErr = await signInWithEmail(email, password);
+      return (error: signInErr, needsEmailConfirm: false);
+    } catch (err) {
+      if (isSchemaMissingError(err)) {
+        try {
+          final res = await SupabaseClientService.client.auth.signUp(
+            email: email.trim().toLowerCase(),
+            password: password,
+            data: {
+              'full_name': fullName.trim().toUpperCase(),
+              'roll_number': rollNumber.trim().toUpperCase(),
+              'room_code': roomCode.trim().toUpperCase(),
+            },
+          );
+          if (res.session == null) {
+            return (error: null, needsEmailConfirm: true);
+          }
+          _session = res.session;
+          _isAuthenticated = true;
+          notifyListeners();
+          return (error: null, needsEmailConfirm: false);
+        } catch (fallbackErr) {
+          return (
+            error: extractErrorInfo(fallbackErr).message,
+            needsEmailConfirm: false,
+          );
+        }
+      }
+      if (isNetworkError(err)) {
+        unawaited(connectivity.checkNow());
+      }
+      return (
+        error: extractErrorInfo(
+          err,
+          fallbackMessage: 'Unable to create account. Please try again.',
+        ).message,
+        needsEmailConfirm: false,
+      );
+    }
+  }
+
+  Future<String?> resetPasswordForEmail(String email) async {
+    try {
+      await retryOnNetworkGlitch(
+        () => SupabaseClientService.client.auth.resetPasswordForEmail(
+          email.trim().toLowerCase(),
+        ),
+      );
+      return null;
+    } catch (err) {
+      if (isNetworkError(err)) {
+        unawaited(connectivity.checkNow());
+      }
+      return extractErrorInfo(
+        err,
+        fallbackMessage: 'Could not send password reset email.',
+      ).message;
+    }
+  }
+
+  Future<void> signOut() async {
+    final uid = _session?.user.id ?? _profile.id;
+    _teardownRealtime();
+    _stopPeriodicTimers();
+    try {
+      await SupabaseClientService.client.auth.signOut();
+    } catch (_) {}
+    await _cache.clearAuthVaultRecord();
+    await _cache.clearLastActiveUserId();
+    await _cache.clearCachedAppState(uid);
+    _session = null;
+    _isAuthenticated = false;
+    _profile = UserProfileRecord.defaults;
+    _role = UserRole.student;
+    _deadlines = const [];
+    _assets = const [];
+    _rooms = const [];
+    _subjects = const [];
+    _participants = const [];
+    _roomMembers = const [];
+    _adminPopups = const [];
+    _activeAdminPopup = null;
+    _activePatchUpdate = null;
+    _pendingApkUpdate = null;
+    notifyListeners();
+  }
+
+  Future<ClassRoom?> verifyRoomCode(String code) async {
+    return _academic.verifySecretRoomCode(code);
+  }
+
+  Future<void> refreshRemoteData() async {
+    final ses = _session;
+    if (ses == null || _syncInFlight) return;
+    _syncInFlight = true;
+    _syncStatus = SyncStatus.syncing;
+    notifyListeners();
+
+    try {
+      final uid = ses.user.id;
+      await _flushPendingCompletions(uid);
+
+      final fetchedProfile = await _academic.fetchUserProfile(uid);
+      if (fetchedProfile != null) {
+        _profile = fetchedProfile;
+        _role = fetchedProfile.role;
+        _courseAlerts = Map<String, bool>.from(fetchedProfile.courseAlerts);
+        _reminderPrefs = await notifications.mergeWithDeviceSoundPrefs(
+          fetchedProfile.reminderPrefs,
+        );
+      }
+
+      final cachedIds = await offlineAssets.getCachedAssetIds();
+      final pending = await _cache.readPendingCompletions(uid);
+      _pendingCompletionCount = pending.length;
+
+      final results = await Future.wait([
+        _academic.fetchDeadlinesForUser(
+          uid,
+          roomId: _profile.roomId,
+          role: _role,
+        ),
+        _academic.fetchAssets(
+          roomId: _profile.roomId,
+          role: _role,
+          cachedAssetIds: cachedIds,
+        ),
+        _academic.fetchSubjects(_role == UserRole.admin ? null : _profile.roomId),
+        _academic.fetchRooms(),
+        _academic.fetchRoomMembers(
+          _role == UserRole.admin ? null : _profile.roomId,
+        ),
+        _academic.fetchRoomPresence(
+          _role == UserRole.admin ? null : _profile.roomId,
+        ),
+        _academic.fetchAppUpdates(),
+        _academic.fetchAdminPopups(),
+      ]);
+
+      final rawDeadlines = results[0] as List<DeadlineItem>;
+      _deadlines = _cache.applyPendingCompletions(rawDeadlines, pending);
+      _assets = results[1] as List<AssetItem>;
+      _subjects = results[2] as List<CourseInfo>;
+      _rooms = results[3] as List<ClassRoom>;
+
+      final membersRes =
+          results[4] as ({List<RoomMember> members, bool unavailable});
+      _roomMembers = membersRes.members;
+      _roomMembersUnavailable = membersRes.unavailable;
+
+      _memberLastSeenMap = results[5] as Map<String, String>;
+      _recomputeOnlineMembers();
+
+      _appUpdates = results[6] as List<AppPatchUpdate>;
+      _adminPopups = results[7] as List<AdminPopupMessage>;
+
+      if (_role == UserRole.admin) {
+        _participants = await _academic.fetchRoomParticipants();
+      } else {
+        _participants = const [];
+      }
+
+      await _evaluatePopupsAndUpdates(uid);
+      await _rescheduleAlerts();
+      unawaited(_registerPushTokenIfPossible(uid));
+      unawaited(_academic.touchMemberPresence(_profile.roomId));
+
+      await _cache.writeCachedAppState(
+        uid,
+        CachedAppSnapshot(
+          userId: uid,
+          profile: _profile,
+          role: _role,
+          courseAlerts: _courseAlerts,
+          reminderPrefs: _reminderPrefs,
+          deadlines: _deadlines,
+          assets: _assets,
+          subjects: _subjects,
+          rooms: _rooms,
+          participants: _participants,
+          roomMembers: _roomMembers,
+          latestPatchUpdate: _appUpdates.isNotEmpty ? _appUpdates.first : null,
+          savedAt: DateTime.now().millisecondsSinceEpoch,
+        ),
+      );
+
+      _syncStatus = SyncStatus.synced;
+      _syncMessage = null;
+    } catch (err) {
+      _syncStatus = SyncStatus.error;
+      _syncMessage = extractErrorInfo(err).message;
+    } finally {
+      _syncInFlight = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _flushPendingCompletions(String userId) async {
+    final pending = await _cache.readPendingCompletions(userId);
+    if (pending.isEmpty) return;
+    final flushed = <String>[];
+    for (final p in pending) {
+      try {
+        await _academic.toggleDeadlineCompletion(
+          deadlineId: p.deadlineId,
+          userId: userId,
+          completed: p.completed,
+        );
+        flushed.add(p.deadlineId);
+      } catch (_) {}
+    }
+    if (flushed.isNotEmpty) {
+      await _cache.removePendingCompletions(userId, flushed);
+    }
+  }
+
+  Future<void> _evaluatePopupsAndUpdates(String userId) async {
+    final dismissedPopups = await _cache.getDismissedPopupIds(userId);
+    for (final popup in _adminPopups) {
+      if (dismissedPopups.contains(popup.id)) continue;
+      final roomOk =
+          popup.targetRoomId == null || popup.targetRoomId == _profile.roomId;
+      final userOk = popup.targetUserId == null || popup.targetUserId == userId;
+      if (roomOk && userOk) {
+        _activeAdminPopup = popup;
+        break;
+      }
+    }
+
+    if (_appUpdates.isNotEmpty) {
+      final latest = _appUpdates.first;
+      final isNewer = isRemoteUpdateNewer(
+        latest.versionLabel,
+        installedVersion: _installedAppVersion,
+        installedBuildCode: _installedBuildCode,
+      );
+      if (isNewer && !kIsWeb) {
+        _pendingApkUpdate = latest;
+        final dismissedUpdate = await _cache.getDismissedUpdateId();
+        if (dismissedUpdate != latest.id) {
+          _activePatchUpdate = latest;
+        }
+      } else {
+        _pendingApkUpdate = null;
+      }
+    }
+  }
+
+  Future<void> _rescheduleAlerts() async {
+    _scheduledAlertCount = await notifications.syncUpcomingDeadlineAlerts(
+      deadlines: _deadlines,
+      courseAlerts: _courseAlerts,
+      prefs: _reminderPrefs,
+      userRoomId: _profile.roomId,
+      role: _role,
+    );
+  }
+
+  Future<void> _registerPushTokenIfPossible(String userId) async {
+    if (kIsWeb || _pushTokenRegistered) return;
+    final token = await notifications.getFcmDeviceToken();
+    if (token == null || token.isEmpty) return;
+    try {
+      await _academic.upsertDevicePushToken(
+        userId: userId,
+        roomId: _profile.roomId,
+        devicePushToken: token,
+        platform: 'android',
+        appVersion: _installedAppVersion,
+      );
+      _pushTokenRegistered = true;
+    } catch (_) {}
+  }
+
+  void _recomputeOnlineMembers() {
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final online = <String>{};
+    for (final entry in _memberLastSeenMap.entries) {
+      final ts = DateTime.tryParse(entry.value)?.millisecondsSinceEpoch ?? 0;
+      if (nowMs - ts <= 120000) {
+        online.add(entry.key);
+      }
+    }
+    if (_session?.user.id != null) {
+      online.add(_session!.user.id);
+    }
+    _onlineMemberIds = online;
+  }
+
+  Future<void> refreshRoomMembers() async {
+    final res = await _academic.fetchRoomMembers(
+      _role == UserRole.admin ? null : _profile.roomId,
+    );
+    _roomMembers = res.members;
+    _roomMembersUnavailable = res.unavailable;
+    _memberLastSeenMap = await _academic.fetchRoomPresence(
+      _role == UserRole.admin ? null : _profile.roomId,
+    );
+    _recomputeOnlineMembers();
+    notifyListeners();
+  }
+
+  void _setupRealtime() {
+    _teardownRealtime();
+    final client = SupabaseClientService.client;
+    _realtimeChannel = client
+        .channel('samay-live-sync')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'deadlines',
+          callback: (_) => unawaited(refreshRemoteData()),
+        )
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'assets',
+          callback: (_) => unawaited(refreshRemoteData()),
+        )
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'room_subjects',
+          callback: (_) => unawaited(refreshRemoteData()),
+        )
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'app_popups',
+          callback: (_) => unawaited(refreshRemoteData()),
+        )
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'app_updates',
+          callback: (_) => unawaited(refreshRemoteData()),
+        )
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'member_presence',
+          callback: (_) => unawaited(refreshRoomMembers()),
+        )
+        .subscribe();
+  }
+
+  void _teardownRealtime() {
+    if (_realtimeChannel != null) {
+      SupabaseClientService.client.removeChannel(_realtimeChannel!);
+      _realtimeChannel = null;
+    }
+  }
+
+  void _startPeriodicTimers() {
+    _stopPeriodicTimers();
+    _presenceTimer = Timer.periodic(const Duration(seconds: 45), (_) {
+      if (isSignedIn) {
+        unawaited(_academic.touchMemberPresence(_profile.roomId));
+      }
+    });
+    _expiryPruneTimer = Timer.periodic(const Duration(minutes: 2), (_) {
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      final filtered = _deadlines.where((d) => d.dueAt > nowMs).toList();
+      if (filtered.length != _deadlines.length) {
+        _deadlines = filtered;
+        notifyListeners();
+      }
+    });
+  }
+
+  void _stopPeriodicTimers() {
+    _presenceTimer?.cancel();
+    _presenceTimer = null;
+    _expiryPruneTimer?.cancel();
+    _expiryPruneTimer = null;
+  }
+
+  // Search & UI Overlay actions
+  void setSearchQuery(String q) {
+    _searchQuery = q;
+    notifyListeners();
+  }
+
+  void toggleSearch() {
+    _isSearchOpen = !_isSearchOpen;
+    if (!_isSearchOpen) _searchQuery = '';
+    notifyListeners();
+  }
+
+  void closeSearch() {
+    _isSearchOpen = false;
+    _searchQuery = '';
+    notifyListeners();
+  }
+
+  void setCreateTab(String tab) {
+    _createTab = tab;
+    notifyListeners();
+  }
+
+  void openCreateSheet([String initialTab = 'deadline']) {
+    _createTab = initialTab;
+    _isCreateSheetOpen = true;
+    notifyListeners();
+  }
+
+  void closeCreateSheet() {
+    _isCreateSheetOpen = false;
+    notifyListeners();
+  }
+
+  void openPreviewAsset(AssetItem asset) {
+    _previewAssetId = asset.id;
+    notifyListeners();
+  }
+
+  void closePreviewAsset() {
+    _previewAssetId = null;
+    notifyListeners();
+  }
+
+  void markAssetOfflineCached(String id) {
+    _assets = _assets
+        .map((a) => a.id == id ? a.copyWith(offlineCached: true) : a)
+        .toList();
+    notifyListeners();
+  }
+
+  // Toast & Popup feedback
+  void showToast(String message, {bool isSuccess = true}) {
+    _toastTimer?.cancel();
+    _activeToast = AppToastItem(
+      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      isSuccess: isSuccess,
+      message: message,
+    );
+    notifyListeners();
+    _toastTimer = Timer(const Duration(seconds: 3), dismissToast);
+  }
+
+  void dismissToast() {
+    _toastTimer?.cancel();
+    if (_activeToast == null) return;
+    _activeToast = null;
+    notifyListeners();
+  }
+
+  void showErrorPopup(String title, [String? message, String? code]) {
+    _enqueuePopup(false, title, message, code);
+  }
+
+  void showSuccessPopup(String title, [String? message]) {
+    _enqueuePopup(true, title, message);
+  }
+
+  void _enqueuePopup(bool isSuccess, String title, String? message, [String? code]) {
+    final cleanTitle = message != null && message.trim().isNotEmpty
+        ? title.trim()
+        : (isSuccess ? 'Updated' : 'Error');
+    final cleanMsg = message != null && message.trim().isNotEmpty
+        ? message.trim()
+        : title.trim();
+    _popupQueue.add(
+      AppPopupItem(
+        id: '${DateTime.now().millisecondsSinceEpoch}-${math.Random().nextInt(999)}',
+        isSuccess: isSuccess,
+        title: cleanTitle,
+        message: cleanMsg,
+        code: code,
+      ),
+    );
+    notifyListeners();
+  }
+
+  void dismissPopup([bool clearAll = false]) {
+    if (_popupQueue.isEmpty) return;
+    if (clearAll) {
+      _popupQueue.clear();
+    } else {
+      _popupQueue.removeAt(0);
+    }
+    notifyListeners();
+  }
+
+  // Deadlines & Assets CRUD
+  Future<void> toggleDeadlineComplete(String id) async {
+    final idx = _deadlines.indexWhere((d) => d.id == id);
+    if (idx == -1) return;
+    final nextVal = !_deadlines[idx].completed;
+    _deadlines = [
+      for (var i = 0; i < _deadlines.length; i += 1)
+        if (i == idx) _deadlines[i].copyWith(completed: nextVal) else _deadlines[i],
+    ];
+    notifyListeners();
+
+    final uid = _session?.user.id ?? _profile.id;
+    try {
+      await _academic.toggleDeadlineCompletion(
+        deadlineId: id,
+        userId: uid,
+        completed: nextVal,
+      );
+      await _rescheduleAlerts();
+    } catch (_) {
+      await _cache.upsertPendingCompletion(uid, id, nextVal);
+      _pendingCompletionCount = (await _cache.readPendingCompletions(uid)).length;
+      notifyListeners();
+    }
+  }
+
+  Future<String?> addDeadline(NewDeadlineInput input) async {
+    final uid = _session?.user.id;
+    if (uid == null) return 'Sign in required.';
+    try {
+      final code = resolveCourseCodeFallback(input.subject, classSubjects);
+      final targetRoomId = _role == UserRole.admin
+          ? input.roomId
+          : _profile.roomId;
+      await _academic.createDeadline(
+        input: NewDeadlineInput(
+          title: input.title,
+          subject: input.subject,
+          type: input.type,
+          dueAt: input.dueAt,
+          hoursFromNow: input.hoursFromNow,
+          description: input.description,
+          submissionMode: input.submissionMode,
+          roomId: targetRoomId,
+        ),
+        createdBy: uid,
+        postedBy: _role == UserRole.admin ? UploaderRole.faculty : UploaderRole.cr,
+        courseCode: code,
+      );
+      await refreshRemoteData();
+      return null;
+    } catch (err) {
+      return extractErrorInfo(err).message;
+    }
+  }
+
+  Future<String?> updateDeadline(String id, NewDeadlineInput input) async {
+    try {
+      final code = resolveCourseCodeFallback(input.subject, classSubjects);
+      await _academic.updateDeadline(id, input: input, courseCode: code);
+      await refreshRemoteData();
+      return null;
+    } catch (err) {
+      return extractErrorInfo(err).message;
+    }
+  }
+
+  Future<String?> deleteDeadline(String id) async {
+    try {
+      await _academic.deleteDeadline(id);
+      _deadlines = _deadlines.where((d) => d.id != id).toList();
+      notifyListeners();
+      await _rescheduleAlerts();
+      return null;
+    } catch (err) {
+      return extractErrorInfo(err).message;
+    }
+  }
+
+  Future<String?> addAsset(NewAssetInput input) async {
+    final uid = _session?.user.id;
+    if (uid == null) return 'Sign in required.';
+    try {
+      final code = resolveCourseCodeFallback(input.subject, classSubjects);
+      String? storagePath;
+      String? fileUrl;
+      if (input.pickedFile != null && input.pickedFile!.bytes != null) {
+        final uploaded = await _academic.uploadStorageBytes(
+          courseCode: code,
+          fileName: input.pickedFile!.name,
+          bytes: Uint8List.fromList(input.pickedFile!.bytes!),
+          contentType:
+              input.pickedFile!.mimeType ??
+              inferMimeTypeFromAsset(input.fileType, input.pickedFile!.name),
+        );
+        storagePath = uploaded.storagePath;
+        fileUrl = uploaded.fileUrl;
+      }
+      final targetRoomId = _role == UserRole.admin
+          ? input.roomId
+          : _profile.roomId;
+      await _academic.createAsset(
+        input: NewAssetInput(
+          title: input.title,
+          subject: input.subject,
+          category: input.category,
+          fileType: input.fileType,
+          sizeLabel: input.sizeLabel,
+          summary: input.summary,
+          pickedFile: input.pickedFile,
+          roomId: targetRoomId,
+        ),
+        createdBy: uid,
+        uploaderRole:
+            _role == UserRole.admin ? UploaderRole.faculty : UploaderRole.cr,
+        uploaderName: _profile.fullName,
+        courseCode: code,
+        storagePath: storagePath,
+        fileUrl: fileUrl,
+      );
+      await refreshRemoteData();
+      return null;
+    } catch (err) {
+      return extractErrorInfo(err).message;
+    }
+  }
+
+  Future<({String? error, int count})> addAssetsBatch(
+    List<NewAssetInput> inputs,
+  ) async {
+    var count = 0;
+    for (final inp in inputs) {
+      final err = await addAsset(inp);
+      if (err != null) return (error: err, count: count);
+      count += 1;
+    }
+    return (error: null, count: count);
+  }
+
+  Future<String?> updateAsset(String id, NewAssetInput input) async {
+    try {
+      final code = resolveCourseCodeFallback(input.subject, classSubjects);
+      String? storagePath;
+      String? fileUrl;
+      if (input.pickedFile != null && input.pickedFile!.bytes != null) {
+        final uploaded = await _academic.uploadStorageBytes(
+          courseCode: code,
+          fileName: input.pickedFile!.name,
+          bytes: Uint8List.fromList(input.pickedFile!.bytes!),
+          contentType:
+              input.pickedFile!.mimeType ??
+              inferMimeTypeFromAsset(input.fileType, input.pickedFile!.name),
+        );
+        storagePath = uploaded.storagePath;
+        fileUrl = uploaded.fileUrl;
+      }
+      await _academic.updateAsset(
+        id,
+        input: input,
+        courseCode: code,
+        storagePath: storagePath,
+        fileUrl: fileUrl,
+      );
+      await refreshRemoteData();
+      return null;
+    } catch (err) {
+      return extractErrorInfo(err).message;
+    }
+  }
+
+  Future<String?> deleteAsset(String id) async {
+    try {
+      AssetItem? found;
+      for (final a in _assets) {
+        if (a.id == id) found = a;
+      }
+      await _academic.deleteAsset(id, storagePath: found?.storagePath);
+      await offlineAssets.removeCachedAssetFile(id);
+      _assets = _assets.where((a) => a.id != id).toList();
+      notifyListeners();
+      return null;
+    } catch (err) {
+      return extractErrorInfo(err).message;
+    }
+  }
+
+  // Course & Reminder Prefs
+  Future<void> toggleCourseAlert(String courseCode) async {
+    final current = _courseAlerts[courseCode] ?? true;
+    final nextMap = Map<String, bool>.from(_courseAlerts);
+    nextMap[courseCode] = !current;
+    _courseAlerts = nextMap;
+    notifyListeners();
+    await _rescheduleAlerts();
+    final uid = _session?.user.id;
+    if (uid != null) {
+      try {
+        await _academic.updateProfileField(uid, {'course_alerts': nextMap});
+      } catch (_) {}
+    }
+  }
+
+  Future<void> setAllCourseAlerts(bool enabled) async {
+    final nextMap = Map<String, bool>.from(_courseAlerts);
+    for (final c in classSubjects) {
+      nextMap[c.code] = enabled;
+    }
+    _courseAlerts = nextMap;
+    notifyListeners();
+    await _rescheduleAlerts();
+    final uid = _session?.user.id;
+    if (uid != null) {
+      try {
+        await _academic.updateProfileField(uid, {'course_alerts': nextMap});
+      } catch (_) {}
+    }
+  }
+
+  Future<void> updateReminderPrefs(ReminderPrefs next) async {
+    _reminderPrefs = next;
+    notifyListeners();
+    await notifications.saveDeviceSoundPrefs(next);
+    await _rescheduleAlerts();
+    final uid = _session?.user.id;
+    if (uid != null) {
+      try {
+        await _academic.updateProfileField(uid, {
+          'reminder_prefs': next.toJson(),
+        });
+      } catch (_) {}
+    }
+  }
+
+  // Rooms, Subjects, Participants, Popups, Updates
+  Future<String?> createRoom({
+    required String roomName,
+    required String semesterBadge,
+    required String secretCode,
+  }) async {
+    final uid = _session?.user.id;
+    if (uid == null) return 'Sign in required.';
+    try {
+      await _academic.createRoom(
+        roomName: roomName,
+        semesterBadge: semesterBadge,
+        secretCode: secretCode,
+        createdBy: uid,
+      );
+      await refreshRemoteData();
+      return null;
+    } catch (err) {
+      return extractErrorInfo(err).message;
+    }
+  }
+
+  Future<String?> updateRoomCode(
+    String roomId,
+    String nextCode, [
+    String? nextName,
+  ]) async {
+    try {
+      await _academic.updateRoomCode(roomId, nextCode, nextName);
+      await refreshRemoteData();
+      return null;
+    } catch (err) {
+      return extractErrorInfo(err).message;
+    }
+  }
+
+  Future<String?> deleteRoom(String roomId) async {
+    try {
+      await _academic.deleteRoom(roomId);
+      await refreshRemoteData();
+      return null;
+    } catch (err) {
+      return extractErrorInfo(err).message;
+    }
+  }
+
+  Future<String?> addSubject({
+    required String subject,
+    required String code,
+    required String shortLabel,
+    required String instructor,
+    String? roomId,
+  }) async {
+    final uid = _session?.user.id;
+    if (uid == null) return 'Sign in required.';
+    try {
+      await _academic.createSubject(
+        subject: subject,
+        code: code,
+        shortLabel: shortLabel,
+        instructor: instructor,
+        createdBy: uid,
+        roomId: roomId,
+      );
+      await refreshRemoteData();
+      return null;
+    } catch (err) {
+      return extractErrorInfo(err).message;
+    }
+  }
+
+  Future<String?> updateSubject(
+    String id, {
+    required String subject,
+    required String code,
+    required String shortLabel,
+    required String instructor,
+  }) async {
+    try {
+      await _academic.updateSubject(
+        id,
+        subject: subject,
+        code: code,
+        shortLabel: shortLabel,
+        instructor: instructor,
+      );
+      await refreshRemoteData();
+      return null;
+    } catch (err) {
+      return extractErrorInfo(err).message;
+    }
+  }
+
+  Future<String?> deleteSubject(String id) async {
+    try {
+      await _academic.deleteSubject(id);
+      await refreshRemoteData();
+      return null;
+    } catch (err) {
+      return extractErrorInfo(err).message;
+    }
+  }
+
+  Future<String?> updateParticipantRole(
+    String participantId,
+    UserRole nextRole,
+  ) async {
+    try {
+      await _academic.updateParticipantRole(participantId, nextRole);
+      await refreshRemoteData();
+      return null;
+    } catch (err) {
+      return extractErrorInfo(err).message;
+    }
+  }
+
+  Future<String?> assignParticipantRoom(
+    String participantId,
+    String roomId,
+  ) async {
+    try {
+      await _academic.assignParticipantRoom(participantId, roomId);
+      await refreshRemoteData();
+      return null;
+    } catch (err) {
+      return extractErrorInfo(err).message;
+    }
+  }
+
+  Future<String?> updateParticipantDetails(
+    String participantId, {
+    required String fullName,
+    required String rollNumber,
+    required String email,
+    String? password,
+    String? roomId,
+    UserRole? role,
+  }) async {
+    try {
+      await _academic.adminUpdateUserDetails(
+        targetUid: participantId,
+        fullName: fullName,
+        rollNumber: rollNumber,
+        email: email,
+        password: password,
+        roomId: roomId,
+        role: role,
+      );
+      await refreshRemoteData();
+      return null;
+    } catch (err) {
+      return extractErrorInfo(err).message;
+    }
+  }
+
+  Future<String?> removeParticipant(String participantId) async {
+    try {
+      await _academic.deleteUserAccount(participantId);
+      await refreshRemoteData();
+      return null;
+    } catch (err) {
+      return extractErrorInfo(err).message;
+    }
+  }
+
+  // Popups & Updates
+  void previewAdminPopup(AdminPopupMessage popup) {
+    _activeAdminPopup = popup;
+    notifyListeners();
+  }
+
+  Future<void> dismissAdminPopup([bool persistDismissal = true]) async {
+    final current = _activeAdminPopup;
+    _activeAdminPopup = null;
+    notifyListeners();
+    if (persistDismissal && current != null) {
+      final uid = _session?.user.id ?? _profile.id;
+      await _cache.addDismissedPopupId(uid, current.id);
+    }
+  }
+
+  Future<String?> publishAdminPopup({
+    required String title,
+    required String message,
+    required AdminPopupSeverity severity,
+    String? targetRoomId,
+    String? targetUserId,
+    String? actionLabel,
+    String? actionUrl,
+    PickedFilePayload? pickedImage,
+  }) async {
+    final uid = _session?.user.id;
+    if (uid == null) return 'Sign in required.';
+    try {
+      String? imageUrl;
+      String? imageStoragePath;
+      if (pickedImage != null && pickedImage.bytes != null) {
+        final uploaded = await _academic.uploadStorageBytes(
+          courseCode: 'POPUPS',
+          fileName: pickedImage.name,
+          bytes: Uint8List.fromList(pickedImage.bytes!),
+          contentType: pickedImage.mimeType ?? 'image/jpeg',
+        );
+        imageUrl = uploaded.fileUrl;
+        imageStoragePath = uploaded.storagePath;
+      }
+      await _academic.createAdminPopup(
+        title: title,
+        message: message,
+        severity: severity,
+        createdBy: uid,
+        targetRoomId: _role == UserRole.admin ? targetRoomId : _profile.roomId,
+        targetUserId: _role == UserRole.admin ? targetUserId : null,
+        actionLabel: actionLabel,
+        actionUrl: actionUrl,
+        imageUrl: imageUrl,
+        imageStoragePath: imageStoragePath,
+      );
+      await refreshRemoteData();
+      return null;
+    } catch (err) {
+      return extractErrorInfo(err).message;
+    }
+  }
+
+  Future<String?> deleteAdminPopup(
+    String popupId, {
+    String source = 'popups',
+    String? imageStoragePath,
+  }) async {
+    try {
+      await _academic.deleteAdminPopup(
+        popupId,
+        source: source,
+        imageStoragePath: imageStoragePath,
+      );
+      await refreshRemoteData();
+      return null;
+    } catch (err) {
+      return extractErrorInfo(err).message;
+    }
+  }
+
+  void openPatchUpdate(AppPatchUpdate update) {
+    _activePatchUpdate = update;
+    notifyListeners();
+  }
+
+  Future<void> dismissPatchUpdate([bool persistDismissal = true]) async {
+    final current = _activePatchUpdate;
+    _activePatchUpdate = null;
+    notifyListeners();
+    if (persistDismissal && current != null) {
+      await _cache.setDismissedUpdateId(current.id);
+    }
+  }
+
+  Future<String?> publishAppUpdate({
+    required String versionLabel,
+    required String title,
+    required String message,
+    required String downloadUrl,
+  }) async {
+    final uid = _session?.user.id;
+    if (uid == null) return 'Sign in required.';
+    try {
+      await _academic.publishAppUpdate(
+        versionLabel: versionLabel,
+        title: title,
+        message: message,
+        downloadUrl: downloadUrl,
+        createdBy: uid,
+      );
+      await refreshRemoteData();
+      return null;
+    } catch (err) {
+      return extractErrorInfo(err).message;
+    }
+  }
+
+  Future<String?> deleteAppUpdate(String updateId) async {
+    try {
+      await _academic.deleteAppUpdate(updateId);
+      await refreshRemoteData();
+      return null;
+    } catch (err) {
+      return extractErrorInfo(err).message;
+    }
+  }
+
+  // Reliability & APK Updater
+  Future<ReliabilityPermissionStatus> refreshReliabilityStatus([
+    bool autoOpenIfNeeded = false,
+  ]) async {
+    _checkingReliability = true;
+    notifyListeners();
+    final status = await _reliability.getReliabilityStatus();
+    _reliabilityStatus = status;
+    _checkingReliability = false;
+    if (autoOpenIfNeeded && !status.allCriticalAllowed && !kIsWeb) {
+      final snoozeUntil = await _cache.getReliabilityPromptSnoozedUntil();
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      if (snoozeUntil == null || nowMs > snoozeUntil) {
+        _reliabilityPromptVisible = true;
+      }
+    }
+    notifyListeners();
+    return status;
+  }
+
+  Future<void> openReliabilityPrompt() async {
+    await refreshReliabilityStatus(false);
+    _reliabilityPromptVisible = true;
+    notifyListeners();
+  }
+
+  Future<void> requestReliabilityPermission(String target) async {
+    if (target == 'notifications' ||
+        (target == 'next' &&
+            !(_reliabilityStatus?.notificationsAllowed ?? false))) {
+      final granted = await notifications.requestPermission();
+      if (!granted) {
+        await _reliability.openNotificationSettings();
+      }
+    } else if (target == 'exact-alarm' ||
+        (target == 'next' &&
+            !(_reliabilityStatus?.exactAlarmsAllowed ?? false))) {
+      await _reliability.requestExactAlarmPermission();
+    } else if (target == 'autostart') {
+      await _reliability.openAutoStartSettings();
+    }
+    await refreshReliabilityStatus(false);
+  }
+
+  Future<void> dismissReliabilityPrompt([int snoozeHours = 24]) async {
+    _reliabilityPromptVisible = false;
+    notifyListeners();
+    if (snoozeHours > 0) {
+      final until =
+          DateTime.now().millisecondsSinceEpoch + snoozeHours * 3600000;
+      await _cache.setReliabilityPromptSnoozedUntil(until);
+    }
+  }
+
+  Future<void> sendTestPhoneAlert() async {
+    await notifications.sendImmediatePhoneAlert(
+      title: 'Samay Test Alert',
+      body: 'Phone notifications and your selected chime are working.',
+      prefs: _reminderPrefs,
+      bypassQuietHours: true,
+    );
+    showToast('Test phone alert dispatched');
+  }
+
+  Future<void> openBatteryWhitelistSettings() async {
+    await _reliability.openAutoStartSettings();
+  }
+
+  Future<void> startApkUpdateInstall(AppPatchUpdate update) async {
+    _apkUpdateTarget = update;
+    _otaTargetVersion = update.versionLabel;
+    _otaStage = OtaUpdateStage.downloading;
+    _otaProgress = 0;
+    _otaError = null;
+    _apkNeedsPermission = false;
+    _shouldShowUpdateScreen = true;
+    notifyListeners();
+
+    final res = await apkUpdater.downloadAndInstallApk(
+      update.downloadUrl,
+      versionLabel: update.versionLabel,
+      onProgress: (p) {
+        _otaProgress = p;
+        notifyListeners();
+      },
+    );
+    _apkDownloadedFilePath = res.filePath;
+    if (res.status == 'installer_launched') {
+      _otaStage = OtaUpdateStage.ready;
+      _otaProgress = 1.0;
+    } else if (res.status == 'permission_required') {
+      _apkNeedsPermission = true;
+      _otaStage = OtaUpdateStage.ready;
+    } else {
+      _otaStage = OtaUpdateStage.error;
+      _otaError = res.error ?? 'Could not download or launch APK installer.';
+    }
+    notifyListeners();
+  }
+
+  Future<void> installReadyApkNow() async {
+    if (_apkDownloadedFilePath == null) return;
+    final res = await apkUpdater.installDownloadedApkFile(
+      _apkDownloadedFilePath!,
+    );
+    if (res.status == 'permission_required') {
+      _apkNeedsPermission = true;
+      notifyListeners();
+    } else if (res.status == 'error') {
+      _otaStage = OtaUpdateStage.error;
+      _otaError = res.error;
+      notifyListeners();
+    }
+  }
+
+  Future<void> openApkInstallPermissionSettings() async {
+    await apkUpdater.openInstallUnknownAppsSettings();
+  }
+
+  Future<void> checkForAppUpdatesManual() async {
+    _otaStage = OtaUpdateStage.checking;
+    _otaError = null;
+    notifyListeners();
+    await refreshRemoteData();
+    if (_pendingApkUpdate != null) {
+      await startApkUpdateInstall(_pendingApkUpdate!);
+    } else {
+      _otaStage = OtaUpdateStage.upToDate;
+      showToast('Samay v$_installedAppVersion is up to date');
+      notifyListeners();
+    }
+  }
+
+  void dismissUpdateScreen() {
+    _shouldShowUpdateScreen = false;
+    _otaStage = OtaUpdateStage.idle;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    connectivity.removeListener(_connectivityListener);
+    _authSub?.cancel();
+    _teardownRealtime();
+    _stopPeriodicTimers();
+    _toastTimer?.cancel();
+    super.dispose();
+  }
+}

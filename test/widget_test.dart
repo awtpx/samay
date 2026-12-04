@@ -1,0 +1,633 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:samay/data/services/academic_service.dart';
+import 'package:samay/data/services/apk_updater_service.dart';
+import 'package:samay/data/services/attendance_cache_service.dart';
+import 'package:samay/data/services/cache_service.dart';
+import 'package:samay/data/services/connectivity_service.dart';
+import 'package:samay/data/services/device_reliability_service.dart';
+import 'package:samay/data/services/notification_service.dart';
+import 'package:samay/data/services/offline_asset_service.dart';
+import 'package:samay/data/services/supabase_client_service.dart';
+import 'package:samay/domain/models/academic_models.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:samay/domain/models/attendance_models.dart';
+import 'package:samay/ui/core/state/app_controller.dart';
+import 'package:samay/ui/core/theme/app_fonts.dart';
+import 'package:samay/ui/core/theme/app_tokens.dart';
+import 'package:samay/ui/core/widgets/auth_video_background.dart';
+import 'package:samay/ui/core/widgets/create_action_sheet.dart';
+import 'package:samay/ui/core/widgets/progress_pie_chart.dart';
+import 'package:samay/ui/core/widgets/samay_logo.dart';
+import 'package:samay/ui/features/admin/admin_screen.dart';
+import 'package:samay/ui/features/attendance/attendance_screen.dart';
+import 'package:samay/ui/features/auth/login_screen.dart';
+import 'package:samay/ui/features/auth/register_screen.dart';
+import 'package:samay/ui/features/customizer/theme_customizer_screen.dart';
+import 'package:samay/ui/features/tabs/profile_screen.dart';
+import 'package:samay/ui/features/tabs/tabs_shell.dart';
+import 'package:samay/utils/app_version.dart';
+import 'package:samay/utils/attendance_logic.dart';
+import 'package:samay/utils/cue_extractor_script.dart';
+import 'package:samay/utils/ics_export.dart';
+import 'package:samay/utils/time_utils.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  SharedPreferences.setMockInitialValues({});
+
+  group('Attendance eligibility math', () {
+    test('85% overall and 75% subject threshold calculations', () {
+      final overallOk = getOverallEligibilityAdvice(85, 100);
+      expect(overallOk.eligible, isTrue);
+      expect(overallOk.classesCanSkip, 0);
+
+      final overallBuffer = getOverallEligibilityAdvice(90, 100);
+      expect(overallBuffer.eligible, isTrue);
+      expect(overallBuffer.classesCanSkip, 5);
+
+      final overallShort = getOverallEligibilityAdvice(80, 100);
+      expect(overallShort.eligible, isFalse);
+      expect(overallShort.classesToAttend, greaterThan(0));
+      expect(
+        (80 + overallShort.classesToAttend) * 100 >=
+            85 * (100 + overallShort.classesToAttend),
+        isTrue,
+      );
+
+      final subjShort = getThresholdMetrics(14, 20, 75);
+      expect(subjShort.eligible, isFalse);
+      expect(subjShort.classesToAttend, 4); // (14+4)/(20+4) = 18/24 = 75%
+    });
+
+    test('groups Theory + Practical split rows and applies simulations', () {
+      const subjects = [
+        SubjectAttendance(
+          id: 's1',
+          code: 'CS301T',
+          name: 'Cybersecurity (Theory)',
+          attended: 15,
+          conducted: 20,
+          absent: 5,
+          dutyLeave: 0,
+          percentage: 75,
+        ),
+        SubjectAttendance(
+          id: 's2',
+          code: 'CS301P',
+          name: 'Cybersecurity (Practical)',
+          attended: 9,
+          conducted: 10,
+          absent: 1,
+          dutyLeave: 0,
+          percentage: 90,
+        ),
+      ];
+
+      final grouped = groupSubjectsIntoAggregates(
+        subjects,
+        const {'s1': SubjectSimDelta(attend: 2, miss: 0)},
+      );
+      expect(grouped.length, 1);
+      expect(grouped.first.displayName, 'Cybersecurity');
+      expect(grouped.first.attended, 26);
+      expect(grouped.first.conducted, 32);
+      expect(grouped.first.hasSimulation, isTrue);
+    });
+
+    test('parses manual attendance rows and JSON', () {
+      final snap = parseManualAttendanceInput(
+        'CS301, Cybersecurity, 18/20\nCS302, Networks, 14/20',
+        'user-1',
+      );
+      expect(snap, isNotNull);
+      expect(snap!.subjects.length, 2);
+      expect(snap.overallAttended, 32);
+      expect(snap.overallConducted, 40);
+    });
+  });
+
+  group('Time, ICS & Version utilities', () {
+    test('builds valid VCALENDAR ICS with VALARM', () {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final dl = DeadlineItem(
+        id: 'dl-1',
+        title: 'TCP Lab',
+        subject: 'Networks',
+        courseCode: 'CS302',
+        type: DeadlineType.lab,
+        dueAt: now + 3 * 3600000,
+        completed: false,
+        postedBy: UploaderRole.faculty,
+        description: 'Upload pcapng',
+        submissionMode: 'LMS',
+      );
+      final ics = buildDeadlinesIcs([dl]);
+      expect(ics, contains('BEGIN:VCALENDAR'));
+      expect(ics, contains('SUMMARY:CS302: TCP Lab'));
+      expect(ics, contains('TRIGGER:-PT2H'));
+      expect(ics, contains('END:VCALENDAR'));
+    });
+
+    test('version comparison detects newer releases and ignores POPUP:', () {
+      expect(
+        isRemoteUpdateNewer('1.0.1', installedVersion: '1.0.0'),
+        isTrue,
+      );
+      expect(
+        isRemoteUpdateNewer('1.0.0', installedVersion: '1.0.0'),
+        isFalse,
+      );
+      expect(
+        isRemoteUpdateNewer('POPUP:urgent:ALL:', installedVersion: '1.0.0'),
+        isFalse,
+      );
+      expect(isPopupVersionLabel('POPUP:info:ALL:'), isTrue);
+    });
+
+    test('countdown and urgency buckets', () {
+      final now = 1000000000;
+      expect(
+        getDeadlineUrgency(now + 2 * 3600000, false, now),
+        DeadlineUrgency.urgent,
+      );
+      expect(
+        getDeadlineUrgency(now + 48 * 3600000, false, now),
+        DeadlineUrgency.dueSoon,
+      );
+      expect(
+        getDeadlineUrgency(now + 96 * 3600000, false, now),
+        DeadlineUrgency.normal,
+      );
+      expect(
+        getDeadlineUrgency(now + 2 * 3600000, true, now),
+        DeadlineUrgency.completed,
+      );
+    });
+  });
+
+  group('Theme tokens & WCAG contrast', () {
+    test('normalizes hex and builds accessible custom theme tokens', () {
+      expect(normalizeHexColor('0af'), '#00AAFF');
+      expect(normalizeHexColor('#123456'), '#123456');
+
+      final tokens = buildThemeTokens(
+        AppThemeMode.light,
+        const CustomThemePalette(primary: '#0070F3', background: '#FFFFFF'),
+      );
+      expect(tokens.isDark, isFalse);
+      expect(
+        contrastRatioColors(tokens.accentText, tokens.surface),
+        greaterThanOrEqualTo(4.5),
+      );
+    });
+
+    test('extractErrorInfo sanitizes Failed to fetch ClientException and keeps real auth messages', () {
+      const rawFetchError =
+          'ClientException: Failed to fetch, uri=https://ynqykzhfetywtfekjgri.supabase.co/auth/v1/token?grant_type=password';
+      expect(isNetworkError(rawFetchError), isTrue);
+
+      const wrappedAuth = AuthException(rawFetchError);
+      expect(isNetworkError(wrappedAuth), isTrue);
+
+      final info = extractErrorInfo(wrappedAuth);
+      expect(info.code, 'NETWORK_ERROR');
+      expect(info.message, isNot(contains('ClientException')));
+      expect(info.message, isNot(contains('https://')));
+      expect(info.message, isNot(contains('supabase.co')));
+
+      final credsErr = extractErrorInfo(
+        const AuthException('Invalid login credentials'),
+      );
+      expect(credsErr.message, 'Invalid login credentials');
+    });
+
+    test('CUE extractor script gates submit on Cloudflare Turnstile completion', () {
+      final script = buildCueExtractorScript();
+      expect(script, contains('getVerificationState'));
+      expect(script, contains('cf-turnstile-response'));
+      expect(script, contains('turnstile_pending'));
+      expect(script, contains('token_ready'));
+      expect(script, contains('trySubmitAfterVerification'));
+      expect(script, contains('__samayGetVerificationState'));
+      expect(script, isNot(contains('?.')));
+    });
+
+    test('CUE extractor script opens Course Overview on attendance route', () {
+      expect(
+        cueAttendanceUrl,
+        'https://cue.christuniversity.in/main/attendence',
+      );
+      final script = buildCueExtractorScript();
+      expect(script, contains('TARGET_ATTENDANCE_URL = \'https://cue.christuniversity.in/main/attendence\''));
+      expect(script, contains('aria-controls="overview-panel"'));
+      expect(script, contains('findCourseOverviewTab'));
+      expect(script, contains('maybeOpenCourseOverview'));
+      expect(script, contains('opening_course_overview'));
+      expect(script, contains('__samayOpenCourseOverview'));
+    });
+  });
+
+  group('Core UI widgets', () {
+    testWidgets('SamayLogo and ProgressPieChart render with AppController', (
+      WidgetTester tester,
+    ) async {
+      final reliability = DeviceReliabilityService();
+      final controller = AppController(
+        academicService: AcademicService(),
+        cacheService: CacheService(reliability: reliability),
+        attendanceCacheService: AttendanceCacheService(reliability: reliability),
+        reliabilityService: reliability,
+        apkUpdaterService: ApkUpdaterService(),
+        notificationService: NotificationService(reliability: reliability),
+        offlineAssetService: OfflineAssetService(),
+        connectivityService: ConnectivityService(autoStart: false),
+      );
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: controller,
+          child: const MaterialApp(
+            home: Scaffold(
+              body: Column(
+                children: [
+                  SamayLogo(size: 32),
+                  ProgressPieChart(
+                    completedCount: 2,
+                    urgentCount: 1,
+                    totalCount: 4,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.byType(SamayLogo), findsOneWidget);
+      expect(find.text('50%'), findsOneWidget);
+      expect(find.text('2/4 done'), findsOneWidget);
+      expect(find.text('Done (2)'), findsOneWidget);
+      expect(find.text('Urgent (1)'), findsOneWidget);
+      expect(find.text('Left (1)'), findsOneWidget);
+      expect(controller.themeMode, AppThemeMode.light);
+      expect(controller.fontStyle().fontFamily, dmSansFontFamily);
+      expect(controller.fontStyle(mono: true).fontFamily, monoFontFamily);
+      expect(controller.tokens.canvas, const Color(0xFFFFFFFF));
+      expect(controller.tokens.accent, const Color(0xFF0070F3));
+      expect(controller.tokens.inkPrimary, const Color(0xFF141414));
+
+      controller.dispose();
+    });
+
+    testWidgets('TabsShell slides left and right with fade-in when switching tabs', (
+      WidgetTester tester,
+    ) async {
+      final reliability = DeviceReliabilityService();
+      final controller = AppController(
+        academicService: AcademicService(),
+        cacheService: CacheService(reliability: reliability),
+        attendanceCacheService: AttendanceCacheService(reliability: reliability),
+        reliabilityService: reliability,
+        apkUpdaterService: ApkUpdaterService(),
+        notificationService: NotificationService(reliability: reliability),
+        offlineAssetService: OfflineAssetService(),
+        connectivityService: ConnectivityService(autoStart: false),
+      );
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: controller,
+          child: const MaterialApp(home: TabsShell()),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 280));
+
+      expect(find.byType(PageView), findsOneWidget);
+      expect(find.byType(FadeTransition), findsWidgets);
+
+      await tester.tap(find.byKey(const ValueKey('nav_tab_assets')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 120));
+      // Mid-transition Assets opacity is strictly between 0 and 1 while sliding in.
+      final midOpacity = tester
+          .widgetList<Opacity>(find.byType(Opacity))
+          .map((o) => o.opacity)
+          .toList();
+      expect(midOpacity.any((v) => v > 0.0 && v < 1.0), isTrue);
+
+      await tester.pump(const Duration(milliseconds: 220));
+      expect(find.text('Folders'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('nav_tab_deadlines')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 320));
+      expect(find.text('ALL CAUGHT UP'), findsOneWidget);
+
+      // Verify phone viewport (390x844) with 5 tabs + '+' button has no overflow.
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      // Regular student cannot swipe past Profile to Admin/CR panel.
+      expect(find.byKey(const ValueKey('nav_tab_panel')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('nav_tab_profile')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 380));
+      await tester.fling(find.byType(PageView), const Offset(-320, 0), 900);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+      expect(find.text('CR Dashboard'), findsNothing);
+      expect(find.text('Admin Console'), findsNothing);
+
+      // CR user can swipe left from Profile directly into CR Dashboard.
+      controller.debugSetRoleForTest(UserRole.crFaculty);
+      await tester.pump();
+      expect(find.byKey(const ValueKey('nav_tab_panel')), findsOneWidget);
+      await tester.fling(find.byType(PageView), const Offset(-320, 0), 900);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+      expect(find.text('CR Dashboard'), findsWidgets);
+
+      // Admin user sees Admin Console on the 5th segment and can swipe back to Profile.
+      controller.debugSetRoleForTest(UserRole.admin);
+      await tester.pump();
+      expect(find.text('Admin Console'), findsWidgets);
+      await tester.fling(find.byType(PageView), const Offset(320, 0), 900);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+      expect(find.text('Theme & Colors'), findsOneWidget);
+
+      controller.dispose();
+    });
+
+    testWidgets('LoginScreen and RegisterScreen include AuthVideoBackground', (
+      WidgetTester tester,
+    ) async {
+      final reliability = DeviceReliabilityService();
+      final controller = AppController(
+        academicService: AcademicService(),
+        cacheService: CacheService(reliability: reliability),
+        attendanceCacheService: AttendanceCacheService(reliability: reliability),
+        reliabilityService: reliability,
+        apkUpdaterService: ApkUpdaterService(),
+        notificationService: NotificationService(reliability: reliability),
+        offlineAssetService: OfflineAssetService(),
+        connectivityService: ConnectivityService(autoStart: false),
+      );
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: controller,
+          child: const MaterialApp(home: LoginScreen()),
+        ),
+      );
+      await tester.pump();
+      expect(find.byType(AuthVideoBackground), findsOneWidget);
+      expect(find.text('Welcome back'), findsOneWidget);
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: controller,
+          child: const MaterialApp(home: RegisterScreen()),
+        ),
+      );
+      await tester.pump();
+      expect(find.byType(AuthVideoBackground), findsOneWidget);
+      expect(find.text('Join your class room'), findsOneWidget);
+
+      controller.dispose();
+    });
+
+    testWidgets('ThemeCustomizerScreen changes accent & background colors without getting stuck', (
+      WidgetTester tester,
+    ) async {
+      final reliability = DeviceReliabilityService();
+      final controller = AppController(
+        academicService: AcademicService(),
+        cacheService: CacheService(reliability: reliability),
+        attendanceCacheService: AttendanceCacheService(reliability: reliability),
+        reliabilityService: reliability,
+        apkUpdaterService: ApkUpdaterService(),
+        notificationService: NotificationService(reliability: reliability),
+        offlineAssetService: OfflineAssetService(),
+        connectivityService: ConnectivityService(autoStart: false),
+      );
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: controller,
+          child: const MaterialApp(home: ThemeCustomizerScreen()),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      // Verify dragging rainbow hue slider shifts away from default #0070F3 immediately
+      final hueFinder = find.byWidgetPredicate(
+        (w) => w.runtimeType.toString() == '_HueSlider',
+      );
+      await tester.ensureVisible(hueFinder);
+      await tester.pump();
+      await tester.tapAt(tester.getCenter(hueFinder));
+      await tester.pump();
+      final hexAfterHueDrag =
+          tester.widget<TextField>(find.byType(TextField)).controller?.text;
+      expect(hexAfterHueDrag, isNot('#0070F3'));
+
+      // Enter custom primary hex directly
+      await tester.ensureVisible(find.byType(TextField));
+      await tester.pump();
+      await tester.enterText(find.byType(TextField), '#7928CA');
+      await tester.pump();
+
+      // Switch to Background target and set custom light tint
+      await tester.ensureVisible(find.text('Background'));
+      await tester.pump();
+      await tester.tap(find.text('Background'));
+      await tester.pump();
+      await tester.ensureVisible(find.byType(TextField));
+      await tester.pump();
+      await tester.enterText(find.byType(TextField), '#EFF6FF');
+      await tester.pump();
+
+      // Tap Save & Apply
+      await tester.ensureVisible(find.text('Save & Apply'));
+      await tester.pump();
+      await tester.tap(find.text('Save & Apply'));
+      await tester.pump();
+
+      expect(controller.tokens.accent, const Color(0xFF7928CA));
+      expect(controller.tokens.canvas, const Color(0xFFEFF6FF));
+      expect(controller.tokens.heroBg, isNot(lightThemeTokens.heroBg));
+
+      // Reset restores default white & #0070F3 accent
+      await controller.resetCustomTheme(AppThemeMode.light);
+      expect(controller.tokens.accent, lightThemeTokens.accent);
+      expect(controller.tokens.canvas, lightThemeTokens.canvas);
+
+      controller.dispose();
+    });
+
+    testWidgets('CreateActionSheet, ProfileScreen toggles, AttendanceScreen sim, and AdminScreen tabs work cleanly', (
+      WidgetTester tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final reliability = DeviceReliabilityService();
+      final controller = AppController(
+        academicService: AcademicService(),
+        cacheService: CacheService(reliability: reliability),
+        attendanceCacheService: AttendanceCacheService(reliability: reliability),
+        reliabilityService: reliability,
+        apkUpdaterService: ApkUpdaterService(),
+        notificationService: NotificationService(reliability: reliability),
+        offlineAssetService: OfflineAssetService(),
+        connectivityService: ConnectivityService(autoStart: false),
+      );
+      controller.debugSetRoleForTest(UserRole.admin);
+
+      // Seed cached attendance snapshot for AttendanceScreen simulation check.
+      await controller.attendanceCache.writeAttendanceSnapshot(
+        controller.profile.id,
+        AttendanceSnapshot(
+          userId: controller.profile.id,
+          portalUrl: 'https://cue.christuniversity.in/main/attendence',
+          semesterLabel: 'SEMESTER III',
+          fetchedAt: DateTime(2026, 12, 4, 10, 0).millisecondsSinceEpoch,
+          overallAttended: 34,
+          overallConducted: 40,
+          overallPercentage: 85.0,
+          subjects: const [
+            SubjectAttendance(
+              id: 'cs301',
+              code: 'CS301',
+              name: 'Cybersecurity',
+              attended: 17,
+              conducted: 20,
+              absent: 3,
+              dutyLeave: 0,
+              percentage: 85.0,
+            ),
+          ],
+        ),
+      );
+
+      // 1. CreateActionSheet opens, switches tabs, validates empty input, and closes.
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: controller,
+          child: const MaterialApp(
+            home: Scaffold(
+              body: Stack(
+                children: [
+                  SizedBox.expand(),
+                  CreateActionSheet(),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      controller.openCreateSheet('deadline');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Publish Deadline'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Publish Deadline'));
+      await tester.tap(find.text('Publish Deadline'));
+      await tester.pump();
+      expect(find.text('Enter a deadline title.'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Asset'));
+      await tester.tap(find.text('Asset'));
+      await tester.pump();
+      await tester.ensureVisible(find.text('Upload Asset'));
+      expect(find.text('Upload Asset'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Notice'));
+      await tester.tap(find.text('Notice'));
+      await tester.pump();
+      await tester.ensureVisible(find.text('Post Announcement'));
+      expect(find.text('Post Announcement'), findsOneWidget);
+
+      controller.closeCreateSheet();
+      await tester.pump();
+
+      // 2. ProfileScreen Reminder toggle + Admin panel callback.
+      var openedAdmin = false;
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: controller,
+          child: MaterialApp(
+            home: Scaffold(
+              body: ProfileScreen(onOpenAdminPanel: () => openedAdmin = true),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.ensureVisible(find.text('Admin Console'));
+      await tester.tap(find.text('Admin Console'));
+      await tester.pump();
+      expect(openedAdmin, isTrue);
+
+      final before24hInitial = controller.reminderPrefs.before24h;
+      await tester.ensureVisible(find.text('24h before deadline'));
+      await tester.tap(find.text('24h before deadline'));
+      await tester.pump();
+      expect(controller.reminderPrefs.before24h, isNot(before24hInitial));
+
+      // 3. AttendanceScreen renders cached snapshot & simulates attend/miss + reset.
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: controller,
+          child: const MaterialApp(home: AttendanceScreen()),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('Cybersecurity'), findsWidgets);
+
+      await tester.ensureVisible(find.text('Attend').first);
+      await tester.tap(find.text('Attend').first);
+      await tester.pump();
+      expect(find.text('Reset Preview'), findsOneWidget);
+      await tester.ensureVisible(find.text('Reset Preview'));
+      await tester.tap(find.text('Reset Preview'));
+      await tester.pump();
+      expect(find.text('Reset Preview'), findsNothing);
+
+      // 4. AdminScreen cycles through all admin management tabs cleanly without overflow.
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: controller,
+          child: const MaterialApp(home: AdminScreen()),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('Admin Console'), findsOneWidget);
+      final horizTabs = find.byWidgetPredicate(
+        (w) => w is ListView && w.scrollDirection == Axis.horizontal,
+      );
+      for (final tabLabel in ['Subjects (0)', 'Deadlines (0)', 'Files & Assets (0)', 'People (0)', 'Popups & Updates']) {
+        if (tabLabel == 'People (0)' || tabLabel == 'Popups & Updates') {
+          await tester.drag(horizTabs, const Offset(-200, 0));
+          await tester.pump();
+        }
+        final tabFinder = find.text(tabLabel);
+        await tester.ensureVisible(tabFinder);
+        await tester.tap(tabFinder);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 260));
+      }
+
+      controller.dispose();
+    });
+  });
+}

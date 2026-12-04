@@ -158,6 +158,12 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
+  @visibleForTesting
+  void debugSetDeadlinesForTest(List<DeadlineItem> items) {
+    _deadlines = items;
+    notifyListeners();
+  }
+
   // Data collections
   List<DeadlineItem> _deadlines = const [];
   List<DeadlineItem> get deadlines => _deadlines;
@@ -268,6 +274,11 @@ class AppController extends ChangeNotifier {
   String? _apkDownloadedFilePath;
   bool _apkNeedsPermission = false;
   bool get apkNeedsPermission => _apkNeedsPermission;
+  bool _waitingInstallPermissionResume = false;
+  bool get waitingInstallPermissionResume => _waitingInstallPermissionResume;
+  DateTime? _lastBgUpdateCheckAt;
+  bool _bgUpdateCheckInFlight = false;
+  Timer? _bgUpdateTimer;
 
   OtaUpdateStage _otaStage = OtaUpdateStage.idle;
   OtaUpdateStage get otaStage => _otaStage;
@@ -357,6 +368,14 @@ class AppController extends ChangeNotifier {
         _setupRealtime();
         _startPeriodicTimers();
       }
+    }
+
+    if (!kIsWeb) {
+      unawaited(checkForUpdatesInBackground(force: true));
+      _bgUpdateTimer?.cancel();
+      _bgUpdateTimer = Timer.periodic(const Duration(minutes: 15), (_) {
+        unawaited(checkForUpdatesInBackground());
+      });
     }
   }
 
@@ -1580,13 +1599,95 @@ class AppController extends ChangeNotifier {
     await _reliability.openAutoStartSettings();
   }
 
+  Future<void> checkForUpdatesInBackground({bool force = false}) async {
+    if (kIsWeb || _bgUpdateCheckInFlight || !connectivity.isOnline) return;
+    if (_otaStage == OtaUpdateStage.downloading || _shouldShowUpdateScreen) {
+      return;
+    }
+    final now = DateTime.now();
+    if (!force &&
+        _lastBgUpdateCheckAt != null &&
+        now.difference(_lastBgUpdateCheckAt!) < const Duration(minutes: 3)) {
+      return;
+    }
+    _bgUpdateCheckInFlight = true;
+    _lastBgUpdateCheckAt = now;
+    try {
+      final updates = await _academic.fetchAppUpdates();
+      if (updates.isEmpty) return;
+      _appUpdates = updates;
+      final latest = updates.first;
+      final isNewer = isRemoteUpdateNewer(
+        latest.versionLabel,
+        installedVersion: _installedAppVersion,
+        installedBuildCode: _installedBuildCode,
+      );
+      if (isNewer) {
+        final prevPendingId = _pendingApkUpdate?.id;
+        _pendingApkUpdate = latest;
+        final dismissedUpdate = await _cache.getDismissedUpdateId();
+        if (dismissedUpdate != latest.id) {
+          _activePatchUpdate = latest;
+          notifyListeners();
+        } else if (prevPendingId != latest.id) {
+          notifyListeners();
+        }
+      } else if (_pendingApkUpdate != null) {
+        _pendingApkUpdate = null;
+        _activePatchUpdate = null;
+        notifyListeners();
+      }
+    } catch (_) {
+    } finally {
+      _bgUpdateCheckInFlight = false;
+    }
+  }
+
+  Future<void> onAppResumedFromBackground() async {
+    if (!kIsWeb && (_waitingInstallPermissionResume || _apkNeedsPermission)) {
+      final allowed = await apkUpdater.canInstallUnknownApps();
+      if (allowed) {
+        _apkNeedsPermission = false;
+        _waitingInstallPermissionResume = false;
+        notifyListeners();
+        if (_apkDownloadedFilePath != null) {
+          await installReadyApkNow();
+        } else if (_apkUpdateTarget != null) {
+          await startApkUpdateInstall(_apkUpdateTarget!);
+        }
+        return;
+      }
+    }
+    unawaited(checkForUpdatesInBackground());
+  }
+
   Future<void> startApkUpdateInstall(AppPatchUpdate update) async {
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      final allowed = await apkUpdater.canInstallUnknownApps();
+      if (!allowed) {
+        _apkUpdateTarget = update;
+        _otaTargetVersion = update.versionLabel;
+        _activePatchUpdate = null;
+        _apkNeedsPermission = true;
+        _waitingInstallPermissionResume = true;
+        _otaStage = OtaUpdateStage.ready;
+        _otaProgress = 0;
+        _otaError = null;
+        _shouldShowUpdateScreen = true;
+        notifyListeners();
+        await apkUpdater.openInstallUnknownAppsSettings();
+        return;
+      }
+    }
+
     _apkUpdateTarget = update;
     _otaTargetVersion = update.versionLabel;
+    _activePatchUpdate = null;
     _otaStage = OtaUpdateStage.downloading;
     _otaProgress = 0;
     _otaError = null;
     _apkNeedsPermission = false;
+    _waitingInstallPermissionResume = false;
     _shouldShowUpdateScreen = true;
     notifyListeners();
 
@@ -1604,7 +1705,11 @@ class AppController extends ChangeNotifier {
       _otaProgress = 1.0;
     } else if (res.status == 'permission_required') {
       _apkNeedsPermission = true;
+      _waitingInstallPermissionResume = true;
       _otaStage = OtaUpdateStage.ready;
+      notifyListeners();
+      await apkUpdater.openInstallUnknownAppsSettings();
+      return;
     } else {
       _otaStage = OtaUpdateStage.error;
       _otaError = res.error ?? 'Could not download or launch APK installer.';
@@ -1619,7 +1724,9 @@ class AppController extends ChangeNotifier {
     );
     if (res.status == 'permission_required') {
       _apkNeedsPermission = true;
+      _waitingInstallPermissionResume = true;
       notifyListeners();
+      await apkUpdater.openInstallUnknownAppsSettings();
     } else if (res.status == 'error') {
       _otaStage = OtaUpdateStage.error;
       _otaError = res.error;
@@ -1628,6 +1735,7 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> openApkInstallPermissionSettings() async {
+    _waitingInstallPermissionResume = true;
     await apkUpdater.openInstallUnknownAppsSettings();
   }
 
@@ -1663,6 +1771,7 @@ class AppController extends ChangeNotifier {
 
   void dismissUpdateScreen() {
     _shouldShowUpdateScreen = false;
+    _waitingInstallPermissionResume = false;
     _otaStage = OtaUpdateStage.idle;
     notifyListeners();
   }
@@ -1673,6 +1782,7 @@ class AppController extends ChangeNotifier {
     _authSub?.cancel();
     _teardownRealtime();
     _stopPeriodicTimers();
+    _bgUpdateTimer?.cancel();
     _toastTimer?.cancel();
     super.dispose();
   }

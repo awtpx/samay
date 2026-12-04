@@ -64,18 +64,32 @@ class SamayApp extends StatefulWidget {
   State<SamayApp> createState() => _SamayAppState();
 }
 
-class _SamayAppState extends State<SamayApp> {
+class _SamayAppState extends State<SamayApp> with WidgetsBindingObserver {
   late final GoRouter _router;
   bool _minSplashDone = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     final app = context.read<AppController>();
     _router = createSamayRouter(app);
     Timer(const Duration(milliseconds: 950), () {
       if (mounted) setState(() => _minSplashDone = true);
     });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      unawaited(context.read<AppController>().onAppResumedFromBackground());
+    }
   }
 
   @override

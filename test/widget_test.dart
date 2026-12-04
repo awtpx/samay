@@ -28,6 +28,7 @@ import 'package:samay/ui/features/attendance/attendance_screen.dart';
 import 'package:samay/ui/features/auth/login_screen.dart';
 import 'package:samay/ui/features/auth/register_screen.dart';
 import 'package:samay/ui/features/customizer/theme_customizer_screen.dart';
+import 'package:samay/ui/features/tabs/deadlines_screen.dart';
 import 'package:samay/ui/features/tabs/profile_screen.dart';
 import 'package:samay/ui/features/tabs/tabs_shell.dart';
 import 'package:samay/utils/app_version.dart';
@@ -702,6 +703,68 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 260));
       }
+
+      controller.dispose();
+    });
+
+    testWidgets('Tapping a deadline opens its instructions sheet with links and completion toggle', (
+      WidgetTester tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final reliability = DeviceReliabilityService();
+      final controller = AppController(
+        academicService: AcademicService(),
+        cacheService: CacheService(reliability: reliability),
+        attendanceCacheService: AttendanceCacheService(reliability: reliability),
+        reliabilityService: reliability,
+        apkUpdaterService: ApkUpdaterService(),
+        notificationService: NotificationService(reliability: reliability),
+        offlineAssetService: OfflineAssetService(),
+        connectivityService: ConnectivityService(autoStart: false),
+      );
+      controller.debugSetDeadlinesForTest([
+        DeadlineItem(
+          id: 'dl-101',
+          title: 'OS Lab Viva & Record',
+          subject: 'Operating Systems',
+          courseCode: 'CS304',
+          type: DeadlineType.lab,
+          dueAt: DateTime.now().millisecondsSinceEpoch + 3600000 * 12,
+          completed: false,
+          postedBy: UploaderRole.faculty,
+          description: 'Bring signed lab record and upload PDF at https://lms.christuniversity.in/submit',
+          submissionMode: 'Moodle + Hardcopy',
+        ),
+      ]);
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: controller,
+          child: const MaterialApp(home: Scaffold(body: DeadlinesScreen())),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.text('OS Lab Viva & Record'), findsWidgets);
+      await tester.tap(find.text('OS Lab Viva & Record').last);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.text('INSTRUCTIONS'), findsOneWidget);
+      expect(
+        find.text('Bring signed lab record and upload PDF at https://lms.christuniversity.in/submit'),
+        findsWidgets,
+      );
+      expect(find.text('lms.christuniversity.in'), findsOneWidget);
+      expect(find.text('Mark Completed'), findsOneWidget);
+
+      await tester.tap(find.byIcon(LucideIcons.x));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('INSTRUCTIONS'), findsNothing);
 
       controller.dispose();
     });

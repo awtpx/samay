@@ -133,8 +133,10 @@ class AppUpdateScreen extends StatelessWidget {
                               Text(
                                 stage == OtaUpdateStage.error
                                     ? (app.otaError ?? 'Update failed')
-                                    : (target?.message ??
-                                          'Preparing update package...'),
+                                    : app.apkNeedsPermission
+                                        ? 'Enable "Allow from this source" in Android Settings — Samay will continue installing automatically when you return.'
+                                        : (target?.message ??
+                                              'Preparing update package...'),
                                 textAlign: TextAlign.center,
                                 style: app.fontStyle(
                                   fontSize: 13,

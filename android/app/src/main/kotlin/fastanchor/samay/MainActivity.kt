@@ -333,7 +333,17 @@ class MainActivity : FlutterActivity() {
                         startActivity(intent)
                         result.success(true)
                         return
-                    } catch (_: Exception) {}
+                    } catch (_: Exception) {
+                        try {
+                            val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                data = Uri.parse("package:$packageName")
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            startActivity(fallback)
+                            result.success(true)
+                            return
+                        } catch (_: Exception) {}
+                    }
                 }
                 result.success(false)
             }

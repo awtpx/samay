@@ -61,15 +61,15 @@ class _TabsShellState extends State<TabsShell>
     final screens = <Widget>[
       const DeadlinesScreen(),
       const AssetsScreen(),
-      const MembersScreen(),
-      ProfileScreen(
-        onOpenAdminPanel: app.canPublish ? () => _onSelectTab(4) : null,
-      ),
       if (app.canPublish)
         AdminScreen(
           embedded: true,
-          onBack: () => _onSelectTab(3),
+          onBack: () => _onSelectTab(0),
         ),
+      const MembersScreen(),
+      ProfileScreen(
+        onOpenAdminPanel: app.canPublish ? () => _onSelectTab(2) : null,
+      ),
     ];
 
     final maxIdx = screens.length - 1;

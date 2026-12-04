@@ -388,35 +388,39 @@ void main() {
       await tester.pump(const Duration(milliseconds: 320));
       expect(find.text('ALL CAUGHT UP'), findsOneWidget);
 
-      // Verify phone viewport (390x844) with 5 tabs + '+' button has no overflow.
+      // Verify phone viewport (390x844) has no overflow and add '+' tab is removed.
       await tester.binding.setSurfaceSize(const Size(390, 844));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
-      // Regular student cannot swipe past Profile to Admin/CR panel.
+      expect(find.byKey(const ValueKey('nav_quick_create')), findsNothing);
       expect(find.byKey(const ValueKey('nav_tab_panel')), findsNothing);
       await tester.tap(find.byKey(const ValueKey('nav_tab_profile')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 380));
-      await tester.fling(find.byType(PageView), const Offset(-320, 0), 900);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 450));
       expect(find.text('CR Dashboard'), findsNothing);
       expect(find.text('Admin Console'), findsNothing);
 
-      // CR user can swipe left from Profile directly into CR Dashboard.
+      // CR user sees CR panel tab in the center slot (between Assets and Members) and no '+' button.
       controller.debugSetRoleForTest(UserRole.crFaculty);
       await tester.pump();
+      expect(find.byKey(const ValueKey('nav_quick_create')), findsNothing);
       expect(find.byKey(const ValueKey('nav_tab_panel')), findsOneWidget);
-      await tester.fling(find.byType(PageView), const Offset(-320, 0), 900);
+      final assetsX = tester.getCenter(find.byKey(const ValueKey('nav_tab_assets'))).dx;
+      final panelX = tester.getCenter(find.byKey(const ValueKey('nav_tab_panel'))).dx;
+      final membersX = tester.getCenter(find.byKey(const ValueKey('nav_tab_members'))).dx;
+      final profileX = tester.getCenter(find.byKey(const ValueKey('nav_tab_profile'))).dx;
+      expect(assetsX < panelX && panelX < membersX && membersX < profileX, isTrue);
+
+      await tester.tap(find.byKey(const ValueKey('nav_tab_panel')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 450));
       expect(find.text('CR Dashboard'), findsWidgets);
 
-      // Admin user sees Admin Console on the 5th segment and can swipe back to Profile.
+      // Admin user sees Admin Console on the center panel segment and Profile jumps back to it.
       controller.debugSetRoleForTest(UserRole.admin);
       await tester.pump();
       expect(find.text('Admin Console'), findsWidgets);
-      await tester.fling(find.byType(PageView), const Offset(320, 0), 900);
+      await tester.tap(find.byKey(const ValueKey('nav_tab_profile')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 450));
       expect(find.text('Theme & Colors'), findsOneWidget);

@@ -46,25 +46,25 @@ class FloatingTabBar extends StatelessWidget {
         label: 'Assets',
         icon: LucideIcons.folderOpen,
       ),
+      if (hasPanelTab)
+        (
+          idx: 2,
+          keyName: 'panel',
+          label: isAdmin ? 'Admin' : 'CR',
+          icon: isAdmin ? LucideIcons.shieldCheck : LucideIcons.keyRound,
+        ),
       (
-        idx: 2,
+        idx: hasPanelTab ? 3 : 2,
         keyName: 'members',
         label: 'Members',
         icon: LucideIcons.users,
       ),
       (
-        idx: 3,
+        idx: hasPanelTab ? 4 : 3,
         keyName: 'profile',
         label: 'Profile',
         icon: LucideIcons.user,
       ),
-      if (hasPanelTab)
-        (
-          idx: 4,
-          keyName: 'panel',
-          label: isAdmin ? 'Admin' : 'CR',
-          icon: isAdmin ? LucideIcons.shieldCheck : LucideIcons.keyRound,
-        ),
     ];
 
     final children = <Widget>[];
@@ -90,7 +90,7 @@ class FloatingTabBar extends StatelessWidget {
                   padding: EdgeInsets.symmetric(
                     horizontal: selected
                         ? (hasPanelTab ? 12 : 15)
-                        : (hasPanelTab ? 9 : 13),
+                        : (hasPanelTab ? 10 : 13),
                   ),
                   decoration: BoxDecoration(
                     color: selected ? activePillBg : Colors.transparent,
@@ -129,38 +129,6 @@ class FloatingTabBar extends StatelessWidget {
           ),
         ),
       );
-
-      if (t.idx == 1 && app.canPublish) {
-        children.add(
-          MotionPressable(
-            pressedScale: 0.90,
-            child: GestureDetector(
-              key: const ValueKey('nav_quick_create'),
-              onTap: () => app.openCreateSheet(
-                currentIndex == 1 ? 'asset' : 'deadline',
-              ),
-              child: Tooltip(
-                message: 'Publish new item',
-                child: Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: tokens.chipFill,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: tokens.surfaceBorder),
-                  ),
-                  alignment: Alignment.center,
-                  child: Icon(
-                    LucideIcons.plus,
-                    size: 18,
-                    color: tokens.inkPrimary,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      }
     }
 
     return Positioned(

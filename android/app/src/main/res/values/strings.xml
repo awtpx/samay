@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="samay_widget_name">Samay Summary</string>
+    <string name="samay_widget_description">Track upcoming deadlines and live CUE attendance eligibility right on your home screen.</string>
+</resources>

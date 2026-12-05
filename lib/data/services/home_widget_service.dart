@@ -1,0 +1,117 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
+import '../../domain/models/academic_models.dart';
+import '../../domain/models/attendance_models.dart';
+import '../../utils/attendance_logic.dart';
+
+/// Builds the JSON snapshot persisted for [SamayHomeWidgetProvider].
+String buildHomeWidgetPayloadJson({
+  required bool signedIn,
+  required List<DeadlineItem> deadlines,
+  AttendanceSnapshot? attendanceSnapshot,
+  int? nowMs,
+}) {
+  final currentMs = nowMs ?? DateTime.now().millisecondsSinceEpoch;
+
+  final active = deadlines
+      .where((d) => !d.completed && d.dueAt > currentMs)
+      .toList()
+    ..sort((a, b) => a.dueAt.compareTo(b.dueAt));
+
+  final serializedDeadlines = active
+      .take(5)
+      .map(
+        (d) => {
+          'id': d.id,
+          'title': d.title,
+          'courseCode': d.courseCode,
+          'dueAt': d.dueAt,
+          'completed': d.completed,
+        },
+      )
+      .toList();
+
+  var attendanceSynced = false;
+  var overallPct = 0.0;
+  var overallAttended = 0;
+  var overallConducted = 0;
+  var below75Count = 0;
+
+  if (attendanceSnapshot != null) {
+    attendanceSynced = true;
+    overallAttended = attendanceSnapshot.overallAttended;
+    overallConducted = attendanceSnapshot.overallConducted;
+    overallPct = overallConducted > 0
+        ? calculatePercentage(overallAttended, overallConducted)
+        : attendanceSnapshot.overallPercentage;
+
+    final grouped = groupSubjectsIntoAggregates(attendanceSnapshot.subjects);
+    below75Count = grouped
+        .where(
+          (g) =>
+              g.conducted > 0 &&
+              !getThresholdMetrics(
+                g.attended,
+                g.conducted,
+                subjectEligibilityThreshold,
+              ).eligible,
+        )
+        .length;
+  }
+
+  return jsonEncode({
+    'signedIn': signedIn,
+    'attendanceSynced': attendanceSynced,
+    'overallPct': overallPct,
+    'overallAttended': overallAttended,
+    'overallConducted': overallConducted,
+    'below75Count': below75Count,
+    'updatedAt': currentMs,
+    'deadlines': serializedDeadlines,
+  });
+}
+
+class HomeWidgetService {
+  static const MethodChannel _channel = MethodChannel(
+    'fastanchor.samay/home_widget',
+  );
+
+  bool get isSupported =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  Future<bool> updateWidgetSnapshot(String payloadJson) async {
+    if (!isSupported) return false;
+    try {
+      return await _channel.invokeMethod<bool>('updateWidgetSnapshot', {
+            'snapshotJson': payloadJson,
+          }) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<String> requestPinWidget() async {
+    if (!isSupported) return 'unsupported';
+    try {
+      return await _channel.invokeMethod<String>('requestPinWidget') ??
+          'unsupported';
+    } catch (_) {
+      return 'error';
+    }
+  }
+
+  Future<String?> consumeLaunchRoute() async {
+    if (!isSupported) return null;
+    try {
+      final raw = await _channel.invokeMethod<String>('consumeLaunchRoute');
+      if (raw == null || raw.trim().isEmpty) return null;
+      return raw.trim();
+    } catch (_) {
+      return null;
+    }
+  }
+}

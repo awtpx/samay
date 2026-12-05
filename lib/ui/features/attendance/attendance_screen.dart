@@ -65,6 +65,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     final app = context.read<AppController>();
     final uid = app.session?.user.id ?? app.profile.id;
     await app.attendanceCache.writeAttendanceSnapshot(uid, snap);
+    unawaited(app.syncHomeWidgetSnapshot());
     if (!mounted) return;
     setState(() {
       _snapshot = snap;
@@ -139,6 +140,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     final app = context.read<AppController>();
     final uid = app.session?.user.id ?? app.profile.id;
     await app.attendanceCache.clearAttendanceSnapshot(uid);
+    unawaited(app.syncHomeWidgetSnapshot());
     if (!mounted) return;
     setState(() {
       _snapshot = null;

@@ -66,29 +66,66 @@ class SamayApp extends StatefulWidget {
 
 class _SamayAppState extends State<SamayApp> with WidgetsBindingObserver {
   late final GoRouter _router;
+  late final AppController _app;
   bool _minSplashDone = false;
+  bool _checkingWidgetRoute = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    final app = context.read<AppController>();
-    _router = createSamayRouter(app);
+    _app = context.read<AppController>();
+    _app.addListener(_onAppChangeForWidgetRoute);
+    _router = createSamayRouter(_app);
     Timer(const Duration(milliseconds: 950), () {
-      if (mounted) setState(() => _minSplashDone = true);
+      if (mounted) {
+        setState(() => _minSplashDone = true);
+        unawaited(_routeFromWidgetIfPending());
+      }
     });
   }
 
   @override
   void dispose() {
+    _app.removeListener(_onAppChangeForWidgetRoute);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  void _onAppChangeForWidgetRoute() {
+    if (_app.authReady && _app.isSignedIn && !_checkingWidgetRoute) {
+      unawaited(_routeFromWidgetIfPending());
+    }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted) {
-      unawaited(context.read<AppController>().onAppResumedFromBackground());
+      unawaited(_app.onAppResumedFromBackground());
+      unawaited(_routeFromWidgetIfPending());
+    }
+  }
+
+  Future<void> _routeFromWidgetIfPending() async {
+    if (!mounted || kIsWeb || _checkingWidgetRoute) return;
+    if (!_app.authReady ||
+        !_app.isSignedIn ||
+        _app.pendingApkUpdate != null ||
+        _app.shouldShowUpdateScreen) {
+      return;
+    }
+    _checkingWidgetRoute = true;
+    try {
+      final targetRoute = await _app.consumePendingWidgetLaunchRoute();
+      if (!mounted || targetRoute == null) return;
+      if (targetRoute == '/attendance') {
+        _router.go('/');
+        _router.push('/attendance');
+      } else if (targetRoute == '/') {
+        _router.go('/');
+      }
+    } finally {
+      _checkingWidgetRoute = false;
     }
   }
 

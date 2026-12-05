@@ -3,6 +3,8 @@ package fastanchor.samay
 import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -12,6 +14,7 @@ import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -44,6 +47,7 @@ class MainActivity : FlutterActivity() {
         private const val RELIABILITY_CHANNEL = "fastanchor.samay/device_reliability"
         private const val APK_UPDATER_CHANNEL = "fastanchor.samay/apk_updater"
         private const val APK_PROGRESS_CHANNEL = "fastanchor.samay/apk_download_progress"
+        private const val HOME_WIDGET_CHANNEL = "fastanchor.samay/home_widget"
         private const val KEY_ALIAS = "samay_local_vault_key_v1"
         private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
         private const val AES_MODE = "AES/GCM/NoPadding"
@@ -59,6 +63,25 @@ class MainActivity : FlutterActivity() {
     private var progressSink: EventChannel.EventSink? = null
     private var previewPlayer: MediaPlayer? = null
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var pendingWidgetLaunchRoute: String? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        captureWidgetLaunchRoute(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        captureWidgetLaunchRoute(intent)
+    }
+
+    private fun captureWidgetLaunchRoute(launchIntent: Intent?) {
+        val route = launchIntent?.getStringExtra(SamayHomeWidgetProvider.EXTRA_LAUNCH_ROUTE)
+        if (!route.isNullOrBlank()) {
+            pendingWidgetLaunchRoute = route
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -83,6 +106,61 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 handleApkUpdaterCall(call, result)
             }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, HOME_WIDGET_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                handleHomeWidgetCall(call, result)
+            }
+    }
+
+    private fun handleHomeWidgetCall(call: MethodCall, result: MethodChannel.Result) {
+        when (call.method) {
+            "updateWidgetSnapshot" -> {
+                val json = call.argument<String>("snapshotJson") ?: "{}"
+                SamayHomeWidgetProvider.saveSnapshotAndRefresh(applicationContext, json)
+                result.success(true)
+            }
+
+            "consumeLaunchRoute" -> {
+                val route = pendingWidgetLaunchRoute
+                pendingWidgetLaunchRoute = null
+                result.success(route)
+            }
+
+            "requestPinWidget" -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    try {
+                        val manager = AppWidgetManager.getInstance(applicationContext)
+                        if (manager != null && manager.isRequestPinAppWidgetSupported) {
+                            val provider = ComponentName(applicationContext, SamayHomeWidgetProvider::class.java)
+                            val callbackIntent = Intent(applicationContext, SamayHomeWidgetProvider::class.java).apply {
+                                action = SamayHomeWidgetProvider.ACTION_REFRESH_WIDGET
+                            }
+                            val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                            } else {
+                                PendingIntent.FLAG_UPDATE_CURRENT
+                            }
+                            val successCallback = PendingIntent.getBroadcast(
+                                applicationContext,
+                                9001,
+                                callbackIntent,
+                                flags
+                            )
+                            val requested = manager.requestPinAppWidget(provider, null, successCallback)
+                            result.success(if (requested) "pinned" else "unsupported")
+                            return
+                        }
+                    } catch (_: Exception) {
+                        result.success("error")
+                        return
+                    }
+                }
+                result.success("unsupported")
+            }
+
+            else -> result.notImplemented()
+        }
     }
 
     private fun handleReliabilityCall(call: MethodCall, result: MethodChannel.Result) {

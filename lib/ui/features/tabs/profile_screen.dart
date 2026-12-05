@@ -563,6 +563,42 @@ class ProfileScreen extends StatelessWidget {
                         ],
                       ),
                       const Divider(height: 22),
+                      // Home-Screen Widget row
+                      if (!kIsWeb) ...[
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Home-Screen Widget',
+                                    style: app.fontStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: tokens.inkPrimary,
+                                    ),
+                                  ),
+                                  Text(
+                                    'Live deadlines & attendance summary',
+                                    style: app.fontStyle(
+                                      fontSize: 12,
+                                      color: tokens.inkMuted,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            OutlinedButton.icon(
+                              onPressed: app.pinHomeScreenWidget,
+                              icon: const Icon(LucideIcons.layoutGrid, size: 14),
+                              label: const Text('Add Widget'),
+                            ),
+                          ],
+                        ),
+                        const Divider(height: 22),
+                      ],
                       // App Updates row
                       Row(
                         children: [

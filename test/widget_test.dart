@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -10,6 +12,7 @@ import 'package:samay/data/services/attendance_cache_service.dart';
 import 'package:samay/data/services/cache_service.dart';
 import 'package:samay/data/services/connectivity_service.dart';
 import 'package:samay/data/services/device_reliability_service.dart';
+import 'package:samay/data/services/home_widget_service.dart';
 import 'package:samay/data/services/notification_service.dart';
 import 'package:samay/data/services/offline_asset_service.dart';
 import 'package:samay/data/services/supabase_client_service.dart';
@@ -767,6 +770,104 @@ void main() {
       expect(find.text('INSTRUCTIONS'), findsNothing);
 
       controller.dispose();
+    });
+
+    test('buildHomeWidgetPayloadJson filters past/completed deadlines and computes attendance eligibility', () {
+      const nowMs = 1000000000;
+      final jsonStr = buildHomeWidgetPayloadJson(
+        signedIn: true,
+        nowMs: nowMs,
+        deadlines: const [
+          DeadlineItem(
+            id: 'past',
+            title: 'Old Task',
+            subject: 'Math',
+            courseCode: 'MA101',
+            type: DeadlineType.assignment,
+            dueAt: nowMs - 1000,
+            completed: false,
+            postedBy: UploaderRole.faculty,
+            description: '',
+            submissionMode: 'LMS',
+          ),
+          DeadlineItem(
+            id: 'done',
+            title: 'Done Task',
+            subject: 'OS',
+            courseCode: 'CS304',
+            type: DeadlineType.lab,
+            dueAt: nowMs + 7200000,
+            completed: true,
+            postedBy: UploaderRole.cr,
+            description: '',
+            submissionMode: 'Lab',
+          ),
+          DeadlineItem(
+            id: 'later',
+            title: 'Later Project',
+            subject: 'Networks',
+            courseCode: 'CS305',
+            type: DeadlineType.exam,
+            dueAt: nowMs + 86400000,
+            completed: false,
+            postedBy: UploaderRole.faculty,
+            description: 'Submit report',
+            submissionMode: 'Portal',
+          ),
+          DeadlineItem(
+            id: 'next',
+            title: 'Urgent Quiz',
+            subject: 'AI',
+            courseCode: 'CS310',
+            type: DeadlineType.quiz,
+            dueAt: nowMs + 3600000,
+            completed: false,
+            postedBy: UploaderRole.faculty,
+            description: '',
+            submissionMode: 'Quiz',
+          ),
+        ],
+        attendanceSnapshot: const AttendanceSnapshot(
+          userId: 'u1',
+          portalUrl: 'https://cue.christuniversity.in/main/attendence',
+          fetchedAt: nowMs,
+          overallAttended: 34,
+          overallConducted: 40,
+          overallPercentage: 85.0,
+          subjects: [
+            SubjectAttendance(
+              id: 's1',
+              code: 'CS304',
+              name: 'OS',
+              attended: 10,
+              conducted: 20,
+              absent: 10,
+              dutyLeave: 0,
+              percentage: 50.0,
+            ),
+            SubjectAttendance(
+              id: 's2',
+              code: 'CS310',
+              name: 'AI',
+              attended: 18,
+              conducted: 20,
+              absent: 2,
+              dutyLeave: 0,
+              percentage: 90.0,
+            ),
+          ],
+        ),
+      );
+
+      final parsed = jsonDecode(jsonStr) as Map<String, dynamic>;
+      expect(parsed['signedIn'], isTrue);
+      expect(parsed['attendanceSynced'], isTrue);
+      expect(parsed['overallPct'], 85.0);
+      expect(parsed['below75Count'], 1);
+      final items = (parsed['deadlines'] as List).cast<Map<String, dynamic>>();
+      expect(items.length, 2);
+      expect(items.first['id'], 'next');
+      expect(items[1]['id'], 'later');
     });
   });
 }

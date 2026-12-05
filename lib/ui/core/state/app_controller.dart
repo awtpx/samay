@@ -15,6 +15,7 @@ import '../../../data/services/attendance_cache_service.dart';
 import '../../../data/services/cache_service.dart';
 import '../../../data/services/connectivity_service.dart';
 import '../../../data/services/device_reliability_service.dart';
+import '../../../data/services/home_widget_service.dart';
 import '../../../data/services/notification_service.dart';
 import '../../../data/services/offline_asset_service.dart';
 import '../../../data/services/supabase_client_service.dart';
@@ -74,6 +75,7 @@ class AppController extends ChangeNotifier {
     required NotificationService notificationService,
     required OfflineAssetService offlineAssetService,
     required ConnectivityService connectivityService,
+    HomeWidgetService? homeWidgetService,
   }) : _academic = academicService,
        _cache = cacheService,
        attendanceCache = attendanceCacheService,
@@ -81,7 +83,8 @@ class AppController extends ChangeNotifier {
        apkUpdater = apkUpdaterService,
        notifications = notificationService,
        offlineAssets = offlineAssetService,
-       connectivity = connectivityService {
+       connectivity = connectivityService,
+       homeWidget = homeWidgetService ?? HomeWidgetService() {
     _connectivityListener = () {
       notifyListeners();
       if (connectivity.isOnline && isSignedIn) {
@@ -99,6 +102,7 @@ class AppController extends ChangeNotifier {
   final NotificationService notifications;
   final OfflineAssetService offlineAssets;
   final ConnectivityService connectivity;
+  final HomeWidgetService homeWidget;
 
   late final VoidCallback _connectivityListener;
 
@@ -445,6 +449,7 @@ class AppController extends ChangeNotifier {
     _participants = cached.participants;
     _roomMembers = cached.roomMembers;
     notifyListeners();
+    unawaited(syncHomeWidgetSnapshot());
   }
 
   Future<void> _handleAuthChange(AuthChangeEvent event, Session? next) async {
@@ -609,6 +614,7 @@ class AppController extends ChangeNotifier {
     _activePatchUpdate = null;
     _pendingApkUpdate = null;
     notifyListeners();
+    unawaited(syncHomeWidgetSnapshot());
   }
 
   Future<ClassRoom?> verifyRoomCode(String code) async {
@@ -688,6 +694,7 @@ class AppController extends ChangeNotifier {
 
       await _evaluatePopupsAndUpdates(uid);
       await _rescheduleAlerts();
+      unawaited(syncHomeWidgetSnapshot());
       unawaited(_registerPushTokenIfPossible(uid));
       unawaited(_academic.touchMemberPresence(_profile.roomId));
 
@@ -1018,6 +1025,7 @@ class AppController extends ChangeNotifier {
         if (i == idx) _deadlines[i].copyWith(completed: nextVal) else _deadlines[i],
     ];
     notifyListeners();
+    unawaited(syncHomeWidgetSnapshot());
 
     final uid = _session?.user.id ?? _profile.id;
     try {
@@ -1080,6 +1088,7 @@ class AppController extends ChangeNotifier {
       await _academic.deleteDeadline(id);
       _deadlines = _deadlines.where((d) => d.id != id).toList();
       notifyListeners();
+      unawaited(syncHomeWidgetSnapshot());
       await _rescheduleAlerts();
       return null;
     } catch (err) {
@@ -1597,6 +1606,38 @@ class AppController extends ChangeNotifier {
 
   Future<void> openBatteryWhitelistSettings() async {
     await _reliability.openAutoStartSettings();
+  }
+
+  Future<void> syncHomeWidgetSnapshot() async {
+    if (!homeWidget.isSupported) return;
+    try {
+      final uid = _session?.user.id ?? _profile.id;
+      final attSnap = _isAuthenticated
+          ? await attendanceCache.readAttendanceSnapshot(uid)
+          : null;
+      final payload = buildHomeWidgetPayloadJson(
+        signedIn: _isAuthenticated,
+        deadlines: _isAuthenticated ? _deadlines : const [],
+        attendanceSnapshot: attSnap,
+      );
+      await homeWidget.updateWidgetSnapshot(payload);
+    } catch (_) {}
+  }
+
+  Future<String?> consumePendingWidgetLaunchRoute() async {
+    return homeWidget.consumeLaunchRoute();
+  }
+
+  Future<void> pinHomeScreenWidget() async {
+    await syncHomeWidgetSnapshot();
+    final res = await homeWidget.requestPinWidget();
+    if (res == 'pinned') {
+      showToast('Confirm adding Samay Summary widget on your launcher');
+    } else if (res == 'unsupported') {
+      showToast('Long-press your home screen -> Widgets -> Samay to add');
+    } else {
+      showToast('Could not pin widget directly. Add via Launcher -> Widgets.');
+    }
   }
 
   Future<void> checkForUpdatesInBackground({bool force = false}) async {

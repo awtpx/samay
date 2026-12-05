@@ -43,6 +43,19 @@
                 android:resource="@xml/apk_update_paths" />
         </provider>
 
+        <receiver
+            android:name=".SamayHomeWidgetProvider"
+            android:exported="true"
+            android:label="@string/samay_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/samay_home_widget_info" />
+        </receiver>
+
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />

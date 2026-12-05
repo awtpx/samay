@@ -7,6 +7,7 @@ import '../../../domain/models/academic_models.dart';
 import '../../../utils/time_utils.dart';
 import '../../core/state/app_controller.dart';
 import '../../core/widgets/app_header.dart';
+import '../../core/widgets/samay_avatar_widget.dart';
 
 class MembersScreen extends StatefulWidget {
   const MembersScreen({super.key});
@@ -186,30 +187,110 @@ class _MembersScreenState extends State<MembersScreen> {
                           ],
                         ),
                         const SizedBox(height: 14),
-                        FilledButton.icon(
-                          style: FilledButton.styleFrom(
-                            backgroundColor: tokens.accent,
-                            foregroundColor: tokens.accentInk,
-                            minimumSize: const Size.fromHeight(54),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 24,
-                              vertical: 17,
+                        Row(
+                          children: [
+                            Expanded(
+                              child: FilledButton.icon(
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: tokens.accent,
+                                  foregroundColor: tokens.accentInk,
+                                  minimumSize: const Size.fromHeight(50),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 14,
+                                  ),
+                                  shape: const StadiumBorder(),
+                                ),
+                                onPressed: () => context.push('/room-chat'),
+                                icon: const Icon(
+                                  LucideIcons.users,
+                                  size: 15,
+                                ),
+                                label: Text(
+                                  'Room Chat',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: app.fontStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: tokens.accentInk,
+                                  ),
+                                ),
+                              ),
                             ),
-                            shape: const StadiumBorder(),
-                          ),
-                          onPressed: () => context.push('/room-chat'),
-                          icon: const Icon(
-                            LucideIcons.messageCircle,
-                            size: 16,
-                          ),
-                          label: Text(
-                            'Open Room Chat',
-                            style: app.fontStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                              color: tokens.accentInk,
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                style: OutlinedButton.styleFrom(
+                                  backgroundColor: app.dmUnreadCount > 0
+                                      ? tokens.accentSoft
+                                      : tokens.surfaceElevated,
+                                  foregroundColor: tokens.inkPrimary,
+                                  side: BorderSide(
+                                    color: app.dmUnreadCount > 0
+                                        ? tokens.accentBorder
+                                        : tokens.surfaceBorder,
+                                  ),
+                                  minimumSize: const Size.fromHeight(50),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 14,
+                                  ),
+                                  shape: const StadiumBorder(),
+                                ),
+                                onPressed: () => context.push('/messages'),
+                                icon: Icon(
+                                  LucideIcons.messageCircle,
+                                  size: 15,
+                                  color: app.dmUnreadCount > 0
+                                      ? tokens.accentText
+                                      : tokens.inkPrimary,
+                                ),
+                                label: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        'Direct Chats',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: app.fontStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: app.dmUnreadCount > 0
+                                              ? tokens.accentText
+                                              : tokens.inkPrimary,
+                                        ),
+                                      ),
+                                    ),
+                                    if (app.dmUnreadCount > 0) ...[
+                                      const SizedBox(width: 6),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: tokens.accent,
+                                          borderRadius: BorderRadius.circular(
+                                            9999,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          '${app.dmUnreadCount}',
+                                          style: app.fontStyle(
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w700,
+                                            color: tokens.accentInk,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
                             ),
-                          ),
+                          ],
                         ),
                       ],
                     ),
@@ -345,149 +426,169 @@ class _MembersScreenState extends State<MembersScreen> {
                           : (lastSeenMs != null
                                 ? 'Last seen ${formatRelativeTime(lastSeenMs)}'
                                 : 'Offline');
-
-                      final initials = m.fullName
-                          .trim()
-                          .split(RegExp(r'\s+'))
-                          .where((p) => p.isNotEmpty)
-                          .take(2)
-                          .map((p) => p[0].toUpperCase())
-                          .join();
+                      final hasUnreadDm =
+                          !isSelf && app.hasUnreadDmFromPeer(m.id);
 
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 10),
-                        child: Container(
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: tokens.surface,
-                            borderRadius: BorderRadius.circular(22),
-                            border: Border.all(
-                              color: isSelf
-                                  ? tokens.inkPrimary
-                                  : tokens.surfaceBorder,
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              Stack(
-                                clipBehavior: Clip.none,
-                                children: [
-                                  Container(
-                                    width: 46,
-                                    height: 46,
-                                    decoration: BoxDecoration(
-                                      color: tokens.surfaceElevated,
-                                      borderRadius: BorderRadius.circular(15),
-                                    ),
-                                    alignment: Alignment.center,
-                                    child: Text(
-                                      initials.isNotEmpty ? initials : 'S',
-                                      style: app.fontStyle(
-                                        fontSize: 14.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: tokens.inkPrimary,
-                                      ),
-                                    ),
-                                  ),
-                                  Positioned(
-                                    right: -2,
-                                    bottom: -2,
-                                    child: Container(
-                                      width: 12,
-                                      height: 12,
-                                      decoration: BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        color: isOnline
-                                            ? tokens.completedStatus.text
-                                            : tokens.inkMuted,
-                                        border: Border.all(
-                                          color: tokens.surface,
-                                          width: 2,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(22),
+                          onTap: isSelf
+                              ? () => context.push('/avatar-editor')
+                              : () => context.push('/dm/${m.id}'),
+                          child: Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: hasUnreadDm
+                                  ? tokens.accentSoft
+                                  : tokens.surface,
+                              borderRadius: BorderRadius.circular(22),
+                              border: Border.all(
+                                color: isSelf
+                                    ? tokens.inkPrimary
+                                    : (hasUnreadDm
+                                          ? tokens.accentBorder
+                                          : tokens.surfaceBorder),
                               ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Flexible(
-                                          child: Text(
-                                            m.fullName,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: app.fontStyle(
-                                              fontSize: 14.5,
-                                              fontWeight: FontWeight.w700,
-                                              color: tokens.inkPrimary,
-                                            ),
-                                          ),
-                                        ),
-                                        if (isSelf) ...[
-                                          const SizedBox(width: 6),
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 7,
-                                              vertical: 2,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: tokens.surfaceElevated,
-                                              borderRadius:
-                                                  BorderRadius.circular(9999),
-                                            ),
+                            ),
+                            child: Row(
+                              children: [
+                                SamayAvatarWidget(
+                                  config: isSelf ? app.profile.avatar : m.avatar,
+                                  size: 46,
+                                  borderRadius: 15,
+                                  borderColor: isSelf
+                                      ? tokens.accentBorder
+                                      : tokens.surfaceBorder,
+                                  showOnlineDot: true,
+                                  isOnline: isOnline,
+                                  onlineDotBgColor: tokens.surface,
+                                  onlineDotActiveColor: tokens.completedStatus.text,
+                                  onlineDotInactiveColor: tokens.inkMuted,
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Flexible(
                                             child: Text(
-                                              'You',
+                                              m.fullName,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
                                               style: app.fontStyle(
-                                                fontSize: 10,
+                                                fontSize: 14.5,
                                                 fontWeight: FontWeight.w700,
                                                 color: tokens.inkPrimary,
                                               ),
                                             ),
                                           ),
+                                          if (isSelf) ...[
+                                            const SizedBox(width: 6),
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(
+                                                horizontal: 7,
+                                                vertical: 2,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: tokens.surfaceElevated,
+                                                borderRadius:
+                                                    BorderRadius.circular(9999),
+                                              ),
+                                              child: Text(
+                                                'You',
+                                                style: app.fontStyle(
+                                                  fontSize: 10,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: tokens.inkPrimary,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
                                         ],
-                                      ],
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      '${m.rollNumber} • $presenceLabel',
-                                      style: app.fontStyle(
-                                        fontSize: 11.5,
-                                        color: isOnline
-                                            ? tokens.completedStatus.text
-                                            : tokens.inkMuted,
                                       ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 5,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: m.role == UserRole.admin
-                                      ? tokens.accent
-                                      : tokens.surfaceElevated,
-                                  borderRadius: BorderRadius.circular(9999),
-                                ),
-                                child: Text(
-                                  m.role.displayLabel,
-                                  style: app.fontStyle(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: m.role == UserRole.admin
-                                        ? tokens.accentInk
-                                        : tokens.inkSecondary,
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '${m.rollNumber} • $presenceLabel',
+                                        style: app.fontStyle(
+                                          fontSize: 11.5,
+                                          color: isOnline
+                                              ? tokens.completedStatus.text
+                                              : tokens.inkMuted,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                              ),
-                            ],
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: m.role == UserRole.admin
+                                        ? tokens.accent
+                                        : tokens.surfaceElevated,
+                                    borderRadius: BorderRadius.circular(9999),
+                                  ),
+                                  child: Text(
+                                    m.role.displayLabel,
+                                    style: app.fontStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: m.role == UserRole.admin
+                                          ? tokens.accentInk
+                                          : tokens.inkSecondary,
+                                    ),
+                                  ),
+                                ),
+                                if (!isSelf) ...[
+                                  const SizedBox(width: 8),
+                                  Stack(
+                                    clipBehavior: Clip.none,
+                                    children: [
+                                      Container(
+                                        width: 34,
+                                        height: 34,
+                                        decoration: BoxDecoration(
+                                          color: hasUnreadDm
+                                              ? tokens.accent
+                                              : tokens.accentSoft,
+                                          shape: BoxShape.circle,
+                                        ),
+                                        alignment: Alignment.center,
+                                        child: Icon(
+                                          LucideIcons.messageCircle,
+                                          size: 16,
+                                          color: hasUnreadDm
+                                              ? tokens.accentInk
+                                              : tokens.accentText,
+                                        ),
+                                      ),
+                                      if (hasUnreadDm)
+                                        Positioned(
+                                          right: -1,
+                                          top: -1,
+                                          child: Container(
+                                            width: 9,
+                                            height: 9,
+                                            decoration: BoxDecoration(
+                                              shape: BoxShape.circle,
+                                              color: tokens.urgentStatus.text,
+                                              border: Border.all(
+                                                color: tokens.surface,
+                                                width: 1.5,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ],
+                              ],
+                            ),
                           ),
                         ),
                       );

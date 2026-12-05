@@ -205,6 +205,36 @@ class AppController extends ChangeNotifier {
   Set<String> _onlineMemberIds = const {};
   Set<String> get onlineMemberIds => _onlineMemberIds;
 
+  // Direct Messages (1-on-1 Personal Chat)
+  List<DmConversation> _dmConversations = const [];
+  List<DmConversation> get dmConversations => _dmConversations;
+
+  bool _dmSchemaReady = true;
+  bool get dmSchemaReady => _dmSchemaReady;
+
+  String? _activeDmConversationId;
+
+  int get dmUnreadCount {
+    final uid = _session?.user.id ?? _profile.id;
+    if (uid.isEmpty) return 0;
+    return _dmConversations.where((c) => c.hasUnreadFor(uid)).length;
+  }
+
+  DmConversation? dmConversationForPeer(String peerId) {
+    final uid = _session?.user.id ?? _profile.id;
+    if (uid.isEmpty || peerId.isEmpty) return null;
+    for (final c in _dmConversations) {
+      if (c.peerIdFor(uid) == peerId) return c;
+    }
+    return null;
+  }
+
+  bool hasUnreadDmFromPeer(String peerId) {
+    final uid = _session?.user.id ?? _profile.id;
+    final conv = dmConversationForPeer(peerId);
+    return conv != null && conv.hasUnreadFor(uid);
+  }
+
   // Preferences
   Map<String, bool> _courseAlerts = const {};
   Map<String, bool> get courseAlerts => _courseAlerts;
@@ -448,6 +478,7 @@ class AppController extends ChangeNotifier {
     _rooms = cached.rooms;
     _participants = cached.participants;
     _roomMembers = cached.roomMembers;
+    _dmConversations = cached.dmConversations;
     notifyListeners();
     unawaited(syncHomeWidgetSnapshot());
   }
@@ -609,6 +640,9 @@ class AppController extends ChangeNotifier {
     _subjects = const [];
     _participants = const [];
     _roomMembers = const [];
+    _dmConversations = const [];
+    _dmSchemaReady = true;
+    _activeDmConversationId = null;
     _adminPopups = const [];
     _activeAdminPopup = null;
     _activePatchUpdate = null;
@@ -667,6 +701,7 @@ class AppController extends ChangeNotifier {
         ),
         _academic.fetchAppUpdates(),
         _academic.fetchAdminPopups(),
+        _academic.fetchDmConversations(),
       ]);
 
       final rawDeadlines = results[0] as List<DeadlineItem>;
@@ -686,6 +721,12 @@ class AppController extends ChangeNotifier {
       _appUpdates = results[6] as List<AppPatchUpdate>;
       _adminPopups = results[7] as List<AdminPopupMessage>;
 
+      final dmRes =
+          results[8]
+              as ({List<DmConversation> conversations, bool schemaReady});
+      _dmConversations = dmRes.conversations;
+      _dmSchemaReady = dmRes.schemaReady;
+
       if (_role == UserRole.admin) {
         _participants = await _academic.fetchRoomParticipants();
       } else {
@@ -698,24 +739,7 @@ class AppController extends ChangeNotifier {
       unawaited(_registerPushTokenIfPossible(uid));
       unawaited(_academic.touchMemberPresence(_profile.roomId));
 
-      await _cache.writeCachedAppState(
-        uid,
-        CachedAppSnapshot(
-          userId: uid,
-          profile: _profile,
-          role: _role,
-          courseAlerts: _courseAlerts,
-          reminderPrefs: _reminderPrefs,
-          deadlines: _deadlines,
-          assets: _assets,
-          subjects: _subjects,
-          rooms: _rooms,
-          participants: _participants,
-          roomMembers: _roomMembers,
-          latestPatchUpdate: _appUpdates.isNotEmpty ? _appUpdates.first : null,
-          savedAt: DateTime.now().millisecondsSinceEpoch,
-        ),
-      );
+      await _writeSnapshotToCache(uid);
 
       _syncStatus = SyncStatus.synced;
       _syncMessage = null;
@@ -726,6 +750,28 @@ class AppController extends ChangeNotifier {
       _syncInFlight = false;
       notifyListeners();
     }
+  }
+
+  Future<void> _writeSnapshotToCache(String uid) async {
+    await _cache.writeCachedAppState(
+      uid,
+      CachedAppSnapshot(
+        userId: uid,
+        profile: _profile,
+        role: _role,
+        courseAlerts: _courseAlerts,
+        reminderPrefs: _reminderPrefs,
+        deadlines: _deadlines,
+        assets: _assets,
+        subjects: _subjects,
+        rooms: _rooms,
+        participants: _participants,
+        roomMembers: _roomMembers,
+        dmConversations: _dmConversations,
+        latestPatchUpdate: _appUpdates.isNotEmpty ? _appUpdates.first : null,
+        savedAt: DateTime.now().millisecondsSinceEpoch,
+      ),
+    );
   }
 
   Future<void> _flushPendingCompletions(String userId) async {
@@ -820,6 +866,64 @@ class AppController extends ChangeNotifier {
     _onlineMemberIds = online;
   }
 
+  void setActiveDmConversation(String? conversationId) {
+    _activeDmConversationId = conversationId;
+  }
+
+  Future<void> refreshDmConversations() async {
+    if (_session == null) return;
+    try {
+      final res = await _academic.fetchDmConversations();
+      _dmConversations = res.conversations;
+      _dmSchemaReady = res.schemaReady;
+      notifyListeners();
+      final uid = _session?.user.id;
+      if (uid != null &&
+          _activeDmConversationId != null &&
+          _dmConversations.any(
+            (c) => c.id == _activeDmConversationId && c.hasUnreadFor(uid),
+          )) {
+        unawaited(markDmRead(_activeDmConversationId!));
+      }
+    } catch (_) {}
+  }
+
+  Future<DmConversation> openOrStartDm(String peerId) async {
+    final conv = await _academic.getOrCreateDmConversation(peerId);
+    _dmConversations = [
+      conv,
+      ..._dmConversations.where((c) => c.id != conv.id),
+    ];
+    _dmSchemaReady = true;
+    notifyListeners();
+    return conv;
+  }
+
+  Future<void> markDmRead(String conversationId) async {
+    final uid = _session?.user.id;
+    if (uid == null) return;
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+    _dmConversations = _dmConversations.map((c) {
+      if (c.id != conversationId) return c;
+      return c.userLow == uid
+          ? c.copyWith(userLowLastReadAt: nowIso)
+          : c.copyWith(userHighLastReadAt: nowIso);
+    }).toList();
+    notifyListeners();
+    try {
+      final serverTs = await _academic.markDmConversationRead(conversationId);
+      if (serverTs != null && serverTs.isNotEmpty) {
+        _dmConversations = _dmConversations.map((c) {
+          if (c.id != conversationId) return c;
+          return c.userLow == uid
+              ? c.copyWith(userLowLastReadAt: serverTs)
+              : c.copyWith(userHighLastReadAt: serverTs);
+        }).toList();
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
   Future<void> refreshRoomMembers() async {
     final res = await _academic.fetchRoomMembers(
       _role == UserRole.admin ? null : _profile.roomId,
@@ -873,6 +977,12 @@ class AppController extends ChangeNotifier {
           schema: 'public',
           table: 'member_presence',
           callback: (_) => unawaited(refreshRoomMembers()),
+        )
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'dm_conversations',
+          callback: (_) => unawaited(refreshDmConversations()),
         )
         .subscribe();
   }
@@ -1248,6 +1358,39 @@ class AppController extends ChangeNotifier {
         });
       } catch (_) {}
     }
+  }
+
+  /// Updates the user's customized avatar locally, in cache, and in Supabase.
+  Future<String?> updateAvatarConfig(AvatarConfig next) async {
+    final prevProfile = _profile;
+    final prevMembers = _roomMembers;
+    final uid = _session?.user.id ?? _profile.id;
+
+    _profile = _profile.copyWith(avatarConfig: next);
+    _roomMembers = _roomMembers
+        .map((m) => m.id == uid ? m.copyWith(avatarConfig: next) : m)
+        .toList();
+    notifyListeners();
+
+    if (_session != null) {
+      await _writeSnapshotToCache(_session!.user.id);
+      try {
+        await _academic.updateProfileField(_session!.user.id, {
+          'avatar_config': next.toJson(),
+        });
+        return null;
+      } catch (err) {
+        if (isSchemaMissingError(err)) {
+          return 'Avatar updated locally. Run upgrade_v26_avatars_and_dms.sql on Supabase to sync across devices.';
+        }
+        _profile = prevProfile;
+        _roomMembers = prevMembers;
+        notifyListeners();
+        await _writeSnapshotToCache(_session!.user.id);
+        return extractErrorInfo(err).message;
+      }
+    }
+    return null;
   }
 
   // Rooms, Subjects, Participants, Popups, Updates

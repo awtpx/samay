@@ -102,10 +102,31 @@ class FloatingTabBar extends StatelessWidget {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(
-                          t.icon,
-                          size: hasPanelTab ? 17 : 18,
-                          color: selected ? activePillInk : inactiveIconColor,
+                        Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            Icon(
+                              t.icon,
+                              size: hasPanelTab ? 17 : 18,
+                              color: selected ? activePillInk : inactiveIconColor,
+                            ),
+                            if (t.keyName == 'members' &&
+                                app.dmUnreadCount > 0)
+                              Positioned(
+                                right: -4,
+                                top: -3,
+                                child: Container(
+                                  width: 8,
+                                  height: 8,
+                                  decoration: BoxDecoration(
+                                    color: selected
+                                        ? activePillInk
+                                        : tokens.urgentStatus.text,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                              ),
+                          ],
                         ),
                         if (selected) ...[
                           SizedBox(width: hasPanelTab ? 5 : 7),

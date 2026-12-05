@@ -15,6 +15,7 @@ import '../../core/state/app_controller.dart';
 import '../../core/widgets/app_header.dart';
 import '../../core/widgets/clock_time_picker_modal.dart';
 import '../../core/widgets/motion_primitives.dart';
+import '../../core/widgets/samay_avatar_widget.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key, this.onOpenAdminPanel});
@@ -58,14 +59,6 @@ class ProfileScreen extends StatelessWidget {
     final profile = app.profile;
     final doneCount = app.deadlines.where((d) => d.completed).length;
     final totalMb = app.assets.fold<double>(0, (s, a) => s + a.sizeMb);
-
-    final initials = profile.fullName
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((p) => p.isNotEmpty)
-        .take(2)
-        .map((p) => p[0].toUpperCase())
-        .join();
 
     final allCoursesEnabled = app.classSubjects.every(
       (c) => app.courseAlerts[c.code] != false,
@@ -179,24 +172,19 @@ class ProfileScreen extends StatelessWidget {
                     children: [
                       Row(
                         children: [
-                          Container(
-                            width: 48,
-                            height: 48,
-                            decoration: BoxDecoration(
-                              color: tokens.accentSoft,
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            alignment: Alignment.center,
-                            child: Text(
-                              initials.isNotEmpty ? initials : 'S',
-                              style: app.fontStyle(
-                                fontSize: 17,
-                                fontWeight: FontWeight.w700,
-                                color: tokens.accentText,
-                              ),
-                            ),
+                          SamayAvatarWidget(
+                            config: profile.avatar,
+                            size: 60,
+                            borderRadius: 19,
+                            borderColor: tokens.accentBorder,
+                            borderWidth: 1.5,
+                            showEditBadge: true,
+                            editBadgeBgColor: tokens.accent,
+                            editBadgeIconColor: tokens.accentInk,
+                            onlineDotBgColor: tokens.surface,
+                            onTap: () => context.push('/avatar-editor'),
                           ),
-                          const SizedBox(width: 12),
+                          const SizedBox(width: 14),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -280,6 +268,32 @@ class ProfileScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 14),
+                // Customize Avatar entry
+                _NavTile(
+                  icon: LucideIcons.userRoundCog,
+                  title: 'Customize Avatar',
+                  subtitle: 'Change gender, skin tone, hair, T-shirt & extras',
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SamayAvatarWidget(
+                        config: profile.avatar,
+                        size: 28,
+                        isCircle: true,
+                        borderColor: tokens.accentBorder,
+                      ),
+                      const SizedBox(width: 6),
+                      Icon(
+                        LucideIcons.chevronRight,
+                        size: 16,
+                        color: tokens.inkMuted,
+                      ),
+                    ],
+                  ),
+                  onTap: () => context.push('/avatar-editor'),
+                  app: app,
+                ),
+                const SizedBox(height: 10),
                 // Theme & Colors customizer entry
                 _NavTile(
                   icon: LucideIcons.palette,

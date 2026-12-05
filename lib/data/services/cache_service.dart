@@ -85,6 +85,7 @@ class CachedAppSnapshot {
     required this.rooms,
     required this.participants,
     required this.roomMembers,
+    this.dmConversations = const [],
     this.latestPatchUpdate,
     required this.savedAt,
   });
@@ -100,6 +101,7 @@ class CachedAppSnapshot {
   final List<ClassRoom> rooms;
   final List<RoomParticipant> participants;
   final List<RoomMember> roomMembers;
+  final List<DmConversation> dmConversations;
   final AppPatchUpdate? latestPatchUpdate;
   final int savedAt;
 
@@ -147,6 +149,13 @@ class CachedAppSnapshot {
           .whereType<Map<dynamic, dynamic>>()
           .map((e) => RoomMember.fromJson(Map<String, dynamic>.from(e)))
           .toList(),
+      dmConversations:
+          (json['dmConversations'] as List<dynamic>? ?? const [])
+              .whereType<Map<dynamic, dynamic>>()
+              .map(
+                (e) => DmConversation.fromJson(Map<String, dynamic>.from(e)),
+              )
+              .toList(),
       latestPatchUpdate: json['latestPatchUpdate'] is Map<dynamic, dynamic>
           ? AppPatchUpdate.fromJson(
               Map<String, dynamic>.from(
@@ -170,6 +179,7 @@ class CachedAppSnapshot {
     'rooms': rooms.map((e) => e.toJson()).toList(),
     'participants': participants.map((e) => e.toJson()).toList(),
     'roomMembers': roomMembers.map((e) => e.toJson()).toList(),
+    'dmConversations': dmConversations.map((e) => e.toJson()).toList(),
     if (latestPatchUpdate != null)
       'latestPatchUpdate': latestPatchUpdate!.toJson(),
     'savedAt': savedAt,

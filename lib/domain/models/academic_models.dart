@@ -1,5 +1,10 @@
 import 'dart:convert';
 
+import 'avatar_models.dart';
+
+export 'avatar_models.dart';
+export 'dm_models.dart';
+
 /// Role of a Samay user within a classroom.
 enum UserRole {
   student('student'),
@@ -479,6 +484,7 @@ class RoomMember {
     this.batch,
     this.program,
     this.lastSeenAt,
+    this.avatarConfig,
   });
 
   final String id;
@@ -492,29 +498,67 @@ class RoomMember {
   final String? batch;
   final String? program;
   final String? lastSeenAt;
+  final AvatarConfig? avatarConfig;
 
-  factory RoomMember.fromJson(Map<String, dynamic> json) => RoomMember(
-    id: json['id']?.toString() ?? '',
-    fullName:
-        json['full_name']?.toString() ??
-        json['fullName']?.toString() ??
-        'Student',
-    rollNumber:
-        json['roll_number']?.toString() ?? json['rollNumber']?.toString() ?? '',
-    role: UserRole.fromWire(json['role']?.toString()),
-    roomId: json['room_id']?.toString() ?? json['roomId']?.toString() ?? '',
-    roomName:
-        json['room_name']?.toString() ?? json['roomName']?.toString(),
-    roomCode:
-        json['room_code']?.toString() ?? json['roomCode']?.toString(),
-    semesterBadge:
-        json['semester_badge']?.toString() ??
-        json['semesterBadge']?.toString(),
-    batch: json['batch']?.toString(),
-    program: json['program']?.toString(),
-    lastSeenAt:
-        json['last_seen_at']?.toString() ?? json['lastSeenAt']?.toString(),
+  AvatarConfig get avatar => avatarConfig ?? AvatarConfig.demoForSeed(id);
+
+  RoomMember copyWith({
+    String? id,
+    String? fullName,
+    String? rollNumber,
+    UserRole? role,
+    String? roomId,
+    String? roomName,
+    String? roomCode,
+    String? semesterBadge,
+    String? batch,
+    String? program,
+    String? lastSeenAt,
+    AvatarConfig? avatarConfig,
+  }) => RoomMember(
+    id: id ?? this.id,
+    fullName: fullName ?? this.fullName,
+    rollNumber: rollNumber ?? this.rollNumber,
+    role: role ?? this.role,
+    roomId: roomId ?? this.roomId,
+    roomName: roomName ?? this.roomName,
+    roomCode: roomCode ?? this.roomCode,
+    semesterBadge: semesterBadge ?? this.semesterBadge,
+    batch: batch ?? this.batch,
+    program: program ?? this.program,
+    lastSeenAt: lastSeenAt ?? this.lastSeenAt,
+    avatarConfig: avatarConfig ?? this.avatarConfig,
   );
+
+  factory RoomMember.fromJson(Map<String, dynamic> json) {
+    final parsedId = json['id']?.toString() ?? '';
+    return RoomMember(
+      id: parsedId,
+      fullName:
+          json['full_name']?.toString() ??
+          json['fullName']?.toString() ??
+          'Student',
+      rollNumber:
+          json['roll_number']?.toString() ?? json['rollNumber']?.toString() ?? '',
+      role: UserRole.fromWire(json['role']?.toString()),
+      roomId: json['room_id']?.toString() ?? json['roomId']?.toString() ?? '',
+      roomName:
+          json['room_name']?.toString() ?? json['roomName']?.toString(),
+      roomCode:
+          json['room_code']?.toString() ?? json['roomCode']?.toString(),
+      semesterBadge:
+          json['semester_badge']?.toString() ??
+          json['semesterBadge']?.toString(),
+      batch: json['batch']?.toString(),
+      program: json['program']?.toString(),
+      lastSeenAt:
+          json['last_seen_at']?.toString() ?? json['lastSeenAt']?.toString(),
+      avatarConfig: AvatarConfig.fromJson(
+        json['avatar_config'] ?? json['avatarConfig'],
+        fallbackSeed: parsedId,
+      ),
+    );
+  }
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -528,6 +572,7 @@ class RoomMember {
     if (batch != null) 'batch': batch,
     if (program != null) 'program': program,
     if (lastSeenAt != null) 'lastSeenAt': lastSeenAt,
+    'avatarConfig': avatar.toJson(),
   };
 }
 
@@ -1081,6 +1126,7 @@ class UserProfileRecord {
     required this.cgpa,
     required this.courseAlerts,
     required this.reminderPrefs,
+    this.avatarConfig,
   });
 
   final String id;
@@ -1097,6 +1143,9 @@ class UserProfileRecord {
   final String cgpa;
   final Map<String, bool> courseAlerts;
   final ReminderPrefs reminderPrefs;
+  final AvatarConfig? avatarConfig;
+
+  AvatarConfig get avatar => avatarConfig ?? AvatarConfig.demoForSeed(id);
 
   static const UserProfileRecord defaults = UserProfileRecord(
     id: 'default-profile',
@@ -1127,6 +1176,7 @@ class UserProfileRecord {
     String? cgpa,
     Map<String, bool>? courseAlerts,
     ReminderPrefs? reminderPrefs,
+    AvatarConfig? avatarConfig,
   }) => UserProfileRecord(
     id: id ?? this.id,
     fullName: fullName ?? this.fullName,
@@ -1142,6 +1192,7 @@ class UserProfileRecord {
     cgpa: cgpa ?? this.cgpa,
     courseAlerts: courseAlerts ?? this.courseAlerts,
     reminderPrefs: reminderPrefs ?? this.reminderPrefs,
+    avatarConfig: avatarConfig ?? this.avatarConfig,
   );
 
   factory UserProfileRecord.fromJson(Map<String, dynamic> json) {
@@ -1158,9 +1209,10 @@ class UserProfileRecord {
         : (rawPrefs is Map
               ? Map<String, dynamic>.from(rawPrefs)
               : <String, dynamic>{});
+    final parsedId = json['id']?.toString() ?? 'default-profile';
 
     return UserProfileRecord(
-      id: json['id']?.toString() ?? 'default-profile',
+      id: parsedId,
       fullName:
           json['full_name']?.toString() ??
           json['fullName']?.toString() ??
@@ -1186,6 +1238,10 @@ class UserProfileRecord {
       cgpa: json['cgpa']?.toString() ?? '9.00',
       courseAlerts: alerts,
       reminderPrefs: ReminderPrefs.fromJson(prefsMap),
+      avatarConfig: AvatarConfig.fromJson(
+        json['avatar_config'] ?? json['avatarConfig'],
+        fallbackSeed: parsedId,
+      ),
     );
   }
 
@@ -1204,6 +1260,7 @@ class UserProfileRecord {
     'cgpa': cgpa,
     'courseAlerts': courseAlerts,
     'reminderPrefs': reminderPrefs.toJson(),
+    'avatarConfig': avatar.toJson(),
   };
 }
 

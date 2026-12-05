@@ -1085,4 +1085,113 @@ class AcademicService {
   Future<void> resetRoomMessages(String roomId) async {
     await _client.from('room_messages').delete().eq('room_id', roomId);
   }
+
+  Future<({List<DmConversation> conversations, bool schemaReady})>
+  fetchDmConversations() async {
+    try {
+      final rows = await _client
+          .from('dm_conversations')
+          .select()
+          .order('last_message_at', ascending: false)
+          .limit(100);
+      final list = (rows as List<dynamic>)
+          .whereType<Map<dynamic, dynamic>>()
+          .map((e) => DmConversation.fromJson(Map<String, dynamic>.from(e)))
+          .toList();
+      return (conversations: list, schemaReady: true);
+    } catch (err) {
+      if (isSchemaMissingError(err)) {
+        return (conversations: const <DmConversation>[], schemaReady: false);
+      }
+      rethrow;
+    }
+  }
+
+  Future<DmConversation> getOrCreateDmConversation(String peerId) async {
+    final res = await _client.rpc<dynamic>(
+      'get_or_create_dm_conversation',
+      params: {'peer_id': peerId},
+    );
+    if (res is Map<dynamic, dynamic>) {
+      return DmConversation.fromJson(Map<String, dynamic>.from(res));
+    }
+    if (res is List && res.isNotEmpty && res.first is Map<dynamic, dynamic>) {
+      return DmConversation.fromJson(
+        Map<String, dynamic>.from(res.first as Map<dynamic, dynamic>),
+      );
+    }
+    throw Exception('Could not start direct chat conversation.');
+  }
+
+  Future<({List<DmMessage> messages, bool schemaReady})> fetchDmMessages(
+    String conversationId, {
+    int limit = 120,
+  }) async {
+    try {
+      final rows = await _client
+          .from('dm_messages')
+          .select()
+          .eq('conversation_id', conversationId)
+          .order('created_at', ascending: false)
+          .limit(limit);
+      final msgs = (rows as List<dynamic>)
+          .whereType<Map<dynamic, dynamic>>()
+          .map((e) => DmMessage.fromJson(Map<String, dynamic>.from(e)))
+          .toList()
+          .reversed
+          .toList();
+      return (messages: msgs, schemaReady: true);
+    } catch (err) {
+      if (isSchemaMissingError(err)) {
+        return (messages: const <DmMessage>[], schemaReady: false);
+      }
+      rethrow;
+    }
+  }
+
+  Future<DmMessage> sendDmMessage({
+    required String conversationId,
+    required String senderId,
+    required String body,
+    String? replyToId,
+    String? replyPreview,
+  }) async {
+    final trimmed = body.trim();
+    final safeBody = trimmed.length > 2000
+        ? trimmed.substring(0, 2000)
+        : trimmed;
+    final cleanReply = (replyPreview ?? '').trim();
+    final safeReply = cleanReply.length > 140
+        ? cleanReply.substring(0, 140)
+        : cleanReply;
+
+    final row = await _client
+        .from('dm_messages')
+        .insert({
+          'conversation_id': conversationId,
+          'sender_id': senderId,
+          'body': safeBody,
+          if (replyToId != null && replyToId.isNotEmpty)
+            'reply_to_id': replyToId,
+          if (safeReply.isNotEmpty) 'reply_preview': safeReply,
+        })
+        .select()
+        .single();
+    return DmMessage.fromJson(Map<String, dynamic>.from(row));
+  }
+
+  Future<void> softDeleteDmMessage(String messageId) async {
+    await _client
+        .from('dm_messages')
+        .update({'is_deleted': true, 'body': 'Message deleted'})
+        .eq('id', messageId);
+  }
+
+  Future<String?> markDmConversationRead(String conversationId) async {
+    final res = await _client.rpc<dynamic>(
+      'mark_dm_conversation_read',
+      params: {'conv_id': conversationId},
+    );
+    return res?.toString();
+  }
 }

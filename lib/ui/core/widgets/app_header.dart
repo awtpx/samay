@@ -7,6 +7,7 @@ import '../../../domain/models/academic_models.dart';
 import '../state/app_controller.dart';
 import 'motion_primitives.dart';
 import 'network_status_dot.dart';
+import 'samay_avatar_widget.dart';
 
 class AppHeader extends StatefulWidget {
   const AppHeader({super.key, required this.title, this.subtitle});
@@ -27,17 +28,6 @@ class _AppHeaderState extends State<AppHeader> {
     _searchCtrl.dispose();
     _focusNode.dispose();
     super.dispose();
-  }
-
-  String _initialsFor(String fullName) {
-    final parts = fullName
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((p) => p.isNotEmpty)
-        .take(2)
-        .toList();
-    if (parts.isEmpty) return 'S';
-    return parts.map((p) => p[0].toUpperCase()).join();
   }
 
   String _timeGreeting() {
@@ -64,8 +54,6 @@ class _AppHeaderState extends State<AppHeader> {
         ? widget.subtitle!.toUpperCase()
         : '${_timeGreeting()} • ${app.profile.semesterBadge.toUpperCase()}';
 
-    final initials = _initialsFor(app.profile.fullName);
-
     return Container(
       color: tokens.canvas,
       padding: const EdgeInsets.fromLTRB(18, 12, 18, 10),
@@ -74,36 +62,17 @@ class _AppHeaderState extends State<AppHeader> {
         children: [
           Row(
             children: [
-              // Editorial Avatar / Monogram + Online Indicator (from reference UI #2)
+              // Customizable User Avatar + Online Indicator
               GestureDetector(
-                onTap: canAdmin ? () => context.push('/admin') : null,
+                onTap: () => context.push('/avatar-editor'),
                 child: Stack(
                   clipBehavior: Clip.none,
                   children: [
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: tokens.surface,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: tokens.surfaceBorder),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Color(0x0A000000),
-                            blurRadius: 8,
-                            offset: Offset(0, 2),
-                          ),
-                        ],
-                      ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        initials,
-                        style: app.fontStyle(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w700,
-                          color: tokens.inkPrimary,
-                        ),
-                      ),
+                    SamayAvatarWidget(
+                      config: app.profile.avatar,
+                      size: 44,
+                      isCircle: true,
+                      borderColor: tokens.surfaceBorder,
                     ),
                     Positioned(
                       right: 0,

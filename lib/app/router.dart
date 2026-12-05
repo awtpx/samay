@@ -6,8 +6,11 @@ import '../ui/features/admin/admin_screen.dart';
 import '../ui/features/attendance/attendance_screen.dart';
 import '../ui/features/auth/login_screen.dart';
 import '../ui/features/auth/register_screen.dart';
+import '../ui/features/chat/direct_chat_screen.dart';
+import '../ui/features/chat/dm_inbox_screen.dart';
 import '../ui/features/chat/room_chat_screen.dart';
 import '../ui/features/customizer/theme_customizer_screen.dart';
+import '../ui/features/profile/avatar_customizer_screen.dart';
 import '../ui/features/tabs/tabs_shell.dart';
 import '../ui/features/updates/app_update_screen.dart';
 
@@ -61,8 +64,21 @@ GoRouter createSamayRouter(AppController app) {
         builder: (_, _) => const RoomChatScreen(),
       ),
       GoRoute(
+        path: '/messages',
+        builder: (_, _) => const DmInboxScreen(),
+      ),
+      GoRoute(
+        path: '/dm/:peerId',
+        builder: (_, state) =>
+            DirectChatScreen(peerId: state.pathParameters['peerId'] ?? ''),
+      ),
+      GoRoute(
         path: '/theme-customizer',
         builder: (_, _) => const ThemeCustomizerScreen(),
+      ),
+      GoRoute(
+        path: '/avatar-editor',
+        builder: (_, _) => const AvatarCustomizerScreen(),
       ),
       GoRoute(
         path: '/app-update',

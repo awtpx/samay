@@ -10,6 +10,7 @@ import '../../../domain/models/academic_models.dart';
 import '../../core/state/app_controller.dart';
 import '../../core/widgets/atom_background.dart';
 import '../../core/widgets/network_status_dot.dart';
+import '../../core/widgets/samay_avatar_widget.dart';
 
 class RoomChatScreen extends StatefulWidget {
   const RoomChatScreen({super.key});
@@ -353,118 +354,154 @@ class _RoomChatScreenState extends State<RoomChatScreen> {
                                 app.role == UserRole.admin ||
                                 (app.role == UserRole.crFaculty &&
                                     app.profile.roomId == msg.roomId);
+                            AvatarConfig? senderAvatar;
+                            if (!isSelf) {
+                              for (final m in app.roomMembers) {
+                                if (m.id == msg.senderId) {
+                                  senderAvatar = m.avatar;
+                                  break;
+                                }
+                              }
+                              senderAvatar ??=
+                                  AvatarConfig.demoForSeed(msg.senderId);
+                            }
 
-                            return Align(
-                              alignment: isSelf
-                                  ? Alignment.centerRight
-                                  : Alignment.centerLeft,
-                              child: Container(
-                                margin: const EdgeInsets.only(bottom: 10),
-                                constraints: const BoxConstraints(maxWidth: 320),
-                                padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(
-                                  color: isSelf
-                                      ? tokens.accent
-                                      : tokens.surface,
-                                  borderRadius: BorderRadius.only(
-                                    topLeft: const Radius.circular(14),
-                                    topRight: const Radius.circular(14),
-                                    bottomLeft: Radius.circular(
-                                      isSelf ? 14 : 4,
-                                    ),
-                                    bottomRight: Radius.circular(
-                                      isSelf ? 4 : 14,
-                                    ),
+                            final bubble = Container(
+                              margin: const EdgeInsets.only(bottom: 10),
+                              constraints: const BoxConstraints(maxWidth: 300),
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: isSelf
+                                    ? tokens.accent
+                                    : tokens.surface,
+                                borderRadius: BorderRadius.only(
+                                  topLeft: const Radius.circular(14),
+                                  topRight: const Radius.circular(14),
+                                  bottomLeft: Radius.circular(
+                                    isSelf ? 14 : 4,
                                   ),
-                                  border: isSelf
-                                      ? null
-                                      : Border.all(color: tokens.surfaceBorder),
+                                  bottomRight: Radius.circular(
+                                    isSelf ? 4 : 14,
+                                  ),
                                 ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        if (msg.senderRole == UserRole.admin)
-                                          Padding(
-                                            padding: const EdgeInsets.only(
-                                              right: 4,
-                                            ),
-                                            child: Icon(
-                                              LucideIcons.shieldCheck,
-                                              size: 12,
-                                              color: isSelf
-                                                  ? tokens.accentInk
-                                                  : tokens.accentText,
-                                            ),
-                                          )
-                                        else if (msg.senderRole ==
-                                            UserRole.crFaculty)
-                                          Padding(
-                                            padding: const EdgeInsets.only(
-                                              right: 4,
-                                            ),
-                                            child: Icon(
-                                              LucideIcons.crown,
-                                              size: 12,
-                                              color: isSelf
-                                                  ? tokens.accentInk
-                                                  : tokens.dueSoonStatus.text,
-                                            ),
+                                border: isSelf
+                                    ? null
+                                    : Border.all(color: tokens.surfaceBorder),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (msg.senderRole == UserRole.admin)
+                                        Padding(
+                                          padding: const EdgeInsets.only(
+                                            right: 4,
                                           ),
-                                        Flexible(
-                                          child: Text(
-                                            msg.senderName,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: app.fontStyle(
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.w700,
-                                              color: isSelf
-                                                  ? tokens.accentInk.withValues(
-                                                      alpha: 0.85,
-                                                    )
-                                                  : tokens.inkSecondary,
-                                            ),
+                                          child: Icon(
+                                            LucideIcons.shieldCheck,
+                                            size: 12,
+                                            color: isSelf
+                                                ? tokens.accentInk
+                                                : tokens.accentText,
+                                          ),
+                                        )
+                                      else if (msg.senderRole ==
+                                          UserRole.crFaculty)
+                                        Padding(
+                                          padding: const EdgeInsets.only(
+                                            right: 4,
+                                          ),
+                                          child: Icon(
+                                            LucideIcons.crown,
+                                            size: 12,
+                                            color: isSelf
+                                                ? tokens.accentInk
+                                                : tokens.dueSoonStatus.text,
                                           ),
                                         ),
-                                        if (canDelete) ...[
-                                          const SizedBox(width: 6),
-                                          GestureDetector(
-                                            onTap: () async {
-                                              await _academic.deleteRoomMessage(
-                                                msg.id,
-                                              );
-                                              await _loadMessages();
-                                            },
-                                            child: Icon(
-                                              LucideIcons.trash2,
-                                              size: 12,
-                                              color: isSelf
-                                                  ? tokens.accentInk.withValues(
-                                                      alpha: 0.75,
-                                                    )
-                                                  : tokens.urgentStatus.text,
-                                            ),
+                                      Flexible(
+                                        child: Text(
+                                          msg.senderName,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: app.fontStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700,
+                                            color: isSelf
+                                                ? tokens.accentInk.withValues(
+                                                    alpha: 0.85,
+                                                  )
+                                                : tokens.inkSecondary,
                                           ),
-                                        ],
-                                      ],
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      msg.body,
-                                      style: app.fontStyle(
-                                        fontSize: 13.5,
-                                        color: isSelf
-                                            ? tokens.accentInk
-                                            : tokens.inkPrimary,
-                                        height: 1.35,
+                                        ),
                                       ),
+                                      if (canDelete) ...[
+                                        const SizedBox(width: 6),
+                                        GestureDetector(
+                                          onTap: () async {
+                                            await _academic.deleteRoomMessage(
+                                              msg.id,
+                                            );
+                                            await _loadMessages();
+                                          },
+                                          child: Icon(
+                                            LucideIcons.trash2,
+                                            size: 12,
+                                            color: isSelf
+                                                ? tokens.accentInk.withValues(
+                                                    alpha: 0.75,
+                                                  )
+                                                : tokens.urgentStatus.text,
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    msg.body,
+                                    style: app.fontStyle(
+                                      fontSize: 13.5,
+                                      color: isSelf
+                                          ? tokens.accentInk
+                                          : tokens.inkPrimary,
+                                      height: 1.35,
                                     ),
-                                  ],
-                                ),
+                                  ),
+                                ],
                               ),
+                            );
+
+                            if (isSelf) {
+                              return Align(
+                                alignment: Alignment.centerRight,
+                                child: bubble,
+                              );
+                            }
+
+                            return Row(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Padding(
+                                  padding: const EdgeInsets.only(
+                                    right: 8,
+                                    bottom: 10,
+                                  ),
+                                  child: SamayAvatarWidget(
+                                    config: senderAvatar!,
+                                    size: 30,
+                                    isCircle: true,
+                                    borderColor: tokens.surfaceBorder,
+                                    onTap: msg.senderId.isNotEmpty
+                                        ? () =>
+                                              context.push('/dm/${msg.senderId}')
+                                        : null,
+                                  ),
+                                ),
+                                Flexible(child: bubble),
+                              ],
                             );
                           },
                         ),

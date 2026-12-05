@@ -25,12 +25,16 @@ import 'package:samay/ui/core/theme/app_tokens.dart';
 import 'package:samay/ui/core/widgets/auth_video_background.dart';
 import 'package:samay/ui/core/widgets/create_action_sheet.dart';
 import 'package:samay/ui/core/widgets/progress_pie_chart.dart';
+import 'package:samay/ui/core/widgets/samay_avatar_widget.dart';
 import 'package:samay/ui/core/widgets/samay_logo.dart';
 import 'package:samay/ui/features/admin/admin_screen.dart';
 import 'package:samay/ui/features/attendance/attendance_screen.dart';
 import 'package:samay/ui/features/auth/login_screen.dart';
 import 'package:samay/ui/features/auth/register_screen.dart';
+import 'package:samay/ui/features/chat/direct_chat_screen.dart';
+import 'package:samay/ui/features/chat/dm_inbox_screen.dart';
 import 'package:samay/ui/features/customizer/theme_customizer_screen.dart';
+import 'package:samay/ui/features/profile/avatar_customizer_screen.dart';
 import 'package:samay/ui/features/tabs/deadlines_screen.dart';
 import 'package:samay/ui/features/tabs/profile_screen.dart';
 import 'package:samay/ui/features/tabs/tabs_shell.dart';
@@ -868,6 +872,218 @@ void main() {
       expect(items.length, 2);
       expect(items.first['id'], 'next');
       expect(items[1]['id'], 'later');
+    });
+  });
+
+  group('v1.0.18 Avatar Profiles', () {
+    test('generates deterministic demo avatars for new users and roundtrips JSON', () {
+      final a1 = AvatarConfig.demoForSeed('user-alpha-123');
+      final a2 = AvatarConfig.demoForSeed('user-alpha-123');
+      final b1 = AvatarConfig.demoForSeed('user-beta-999');
+
+      expect(a1, equals(a2));
+      expect(a1 == b1, isFalse);
+
+      final json = a1.toJson();
+      final decoded = AvatarConfig.fromJson(json);
+      expect(decoded, equals(a1));
+
+      // Profile & RoomMember with missing/empty avatar_config receive auto demo avatar
+      final profile = UserProfileRecord.fromJson({
+        'id': 'user-alpha-123',
+        'full_name': 'Priya Nair',
+        'avatar_config': <String, dynamic>{},
+      });
+      expect(profile.avatar, equals(a1));
+
+      final member = RoomMember.fromJson({
+        'id': 'user-beta-999',
+        'full_name': 'Rohan Verma',
+      });
+      expect(member.avatar, equals(b1));
+    });
+
+    testWidgets('SamayAvatarWidget paints all genders, hair, shirt styles, and accessories', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final hair in AvatarHairStyle.values)
+                  SamayAvatarWidget(
+                    config: AvatarConfig.defaults.copyWith(
+                      gender: hair.suggestedGenders.first,
+                      hairStyle: hair,
+                      shirtStyle: AvatarShirtStyle
+                          .values[hair.index % AvatarShirtStyle.values.length],
+                      accessory: AvatarAccessory
+                          .values[hair.index % AvatarAccessory.values.length],
+                    ),
+                    size: 46,
+                    showOnlineDot: hair.index.isEven,
+                    isOnline: hair.index % 4 == 0,
+                    showEditBadge: hair.index == 0,
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      expect(find.byType(SamayAvatarWidget), findsNWidgets(AvatarHairStyle.values.length));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('AvatarCustomizerScreen switches gender, skin, hair, and t-shirt options cleanly', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final reliability = DeviceReliabilityService();
+      final ctrl = AppController(
+        academicService: AcademicService(),
+        cacheService: CacheService(reliability: reliability),
+        attendanceCacheService: AttendanceCacheService(reliability: reliability),
+        reliabilityService: reliability,
+        apkUpdaterService: ApkUpdaterService(),
+        notificationService: NotificationService(reliability: reliability),
+        offlineAssetService: OfflineAssetService(),
+        connectivityService: ConnectivityService(autoStart: false),
+      );
+      await tester.pumpWidget(
+        ChangeNotifierProvider<AppController>.value(
+          value: ctrl,
+          child: const MaterialApp(
+            home: AvatarCustomizerScreen(),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.text('Customize Avatar'), findsOneWidget);
+      expect(find.text('Choose Gender Presentation'), findsOneWidget);
+
+      await tester.tap(find.text('Female'));
+      await tester.pump(const Duration(milliseconds: 250));
+
+      await tester.tap(find.text('Skin'));
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('Skin Tone'), findsOneWidget);
+
+      await tester.tap(find.text('T-Shirt'));
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('T-Shirt Color'), findsOneWidget);
+
+      await tester.tap(find.text('Hair'));
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('Hair Style'), findsOneWidget);
+
+      await tester.tap(find.text('Random'));
+      await tester.pump(const Duration(milliseconds: 250));
+
+      expect(tester.takeException(), isNull);
+
+      final custom = ctrl.profile.avatar.copyWith(
+        gender: AvatarGender.male,
+        shirtColor: '#E11D48',
+      );
+      final err = await ctrl.updateAvatarConfig(custom);
+      expect(err, isNull);
+      expect(ctrl.profile.avatar.gender, AvatarGender.male);
+      expect(ctrl.profile.avatar.shirtColor, '#E11D48');
+
+      ctrl.dispose();
+    });
+  });
+
+  group('v1.0.18 Personal 1-on-1 DM Chat', () {
+    test('DmConversation unread and read-receipt logic behaves accurately', () {
+      const conv = DmConversation(
+        id: 'conv-1',
+        userLow: 'u-a',
+        userHigh: 'u-b',
+        lastMessageText: 'Did you submit OS lab?',
+        lastMessageSenderId: 'u-b',
+        lastMessageAt: '2026-12-05T10:15:00.000Z',
+        userLowLastReadAt: '2026-12-05T10:10:00.000Z',
+        userHighLastReadAt: '2026-12-05T10:15:00.000Z',
+        createdAt: '2026-12-05T10:00:00.000Z',
+      );
+
+      expect(conv.peerIdFor('u-a'), 'u-b');
+      expect(conv.peerIdFor('u-b'), 'u-a');
+      expect(conv.hasUnreadFor('u-a'), isTrue);
+      expect(conv.hasUnreadFor('u-b'), isFalse);
+
+      const sentByA = DmMessage(
+        id: 'm-1',
+        conversationId: 'conv-1',
+        senderId: 'u-a',
+        body: 'Working on it now',
+        createdAt: '2026-12-05T10:12:00.000Z',
+      );
+      expect(sentByA.isReadByPeer(conv, 'u-a'), isTrue);
+
+      const newerByA = DmMessage(
+        id: 'm-2',
+        conversationId: 'conv-1',
+        senderId: 'u-a',
+        body: 'Almost done',
+        createdAt: '2026-12-05T10:20:00.000Z',
+      );
+      expect(newerByA.isReadByPeer(conv, 'u-a'), isFalse);
+    });
+
+    testWidgets('DirectChatScreen guards self-DM cleanly and DmInboxScreen builds safely', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final reliability = DeviceReliabilityService();
+      final ctrl = AppController(
+        academicService: AcademicService(),
+        cacheService: CacheService(reliability: reliability),
+        attendanceCacheService: AttendanceCacheService(reliability: reliability),
+        reliabilityService: reliability,
+        apkUpdaterService: ApkUpdaterService(),
+        notificationService: NotificationService(reliability: reliability),
+        offlineAssetService: OfflineAssetService(),
+        connectivityService: ConnectivityService(autoStart: false),
+      );
+      await tester.pumpWidget(
+        ChangeNotifierProvider<AppController>.value(
+          value: ctrl,
+          child: const MaterialApp(
+            home: DirectChatScreen(peerId: 'default-profile'),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(
+        find.text('Choose another member to start a direct chat.'),
+        findsOneWidget,
+      );
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider<AppController>.value(
+          value: ctrl,
+          child: const MaterialApp(
+            home: DmInboxScreen(),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.text('Direct Messages'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      ctrl.dispose();
     });
   });
 }

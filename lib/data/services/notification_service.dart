@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -69,11 +70,124 @@ class NotificationService {
 
   bool _initialized = false;
   bool _pluginReady = false;
+  bool _fcmListenersBound = false;
+  StreamSubscription<RemoteMessage>? _fcmOnMessageSub;
+  StreamSubscription<RemoteMessage>? _fcmOpenedSub;
+  StreamSubscription<String>? _fcmTokenRefreshSub;
+
+  String? _pendingLaunchRoute;
+  String? Function()? _activeDmConversationIdProvider;
+  void Function(Map<String, dynamic> data)? _onForegroundPushCallback;
+  void Function(String token)? _onTokenRefreshCallback;
+  void Function(String route)? _onTapRouteCallback;
+
   static const String _deviceSoundPrefsKey =
       'academics-hub:device-sound-prefs:v1';
   static const String _recentAlertsKey = 'academics-hub:recent-alerts:v1';
   static const int _maxScheduledReminders = 40;
   static const int _dedupWindowMs = 180000;
+
+  static String routeFromNotificationData(Map<String, dynamic> data) {
+    final routeOverride = (data['route']?.toString() ?? '').trim();
+    if (routeOverride.startsWith('/')) return routeOverride;
+
+    final kind = (data['kind']?.toString() ?? '').trim();
+    final table = (data['table']?.toString() ?? '').trim();
+    if (kind == 'dm-message' || table == 'dm_messages') {
+      final senderId = (data['senderId']?.toString() ?? '').trim();
+      if (senderId.isNotEmpty) return '/dm/$senderId';
+      return '/messages';
+    }
+    if (kind == 'room-message' || table == 'room_messages') {
+      return '/room-chat';
+    }
+    if (kind == 'app-update' || table == 'app_updates') {
+      return '/app-update';
+    }
+    return '/';
+  }
+
+  /// Headless-safe handler used by both background isolate and foreground FCM listener.
+  static Future<void> handleRemoteMessage(
+    RemoteMessage message, {
+    required bool isBackground,
+    NotificationService? instance,
+    String? activeDmConversationId,
+    void Function(Map<String, dynamic> data)? onForegroundData,
+  }) async {
+    if (kIsWeb) return;
+    final rawData = Map<String, dynamic>.from(message.data);
+    Map<String, dynamic>? innerBody;
+    final bodyJson = rawData['body']?.toString();
+    if (bodyJson != null && bodyJson.trim().startsWith('{')) {
+      try {
+        innerBody = Map<String, dynamic>.from(jsonDecode(bodyJson) as Map);
+      } catch (_) {}
+    }
+
+    final merged = <String, dynamic>{...?innerBody, ...rawData};
+    final title =
+        (message.notification?.title ??
+                merged['title']?.toString() ??
+                'Samay Update')
+            .trim();
+    final body =
+        (message.notification?.body ??
+                merged['message']?.toString() ??
+                merged['popupMessage']?.toString() ??
+                'Open Samay to view details.')
+            .trim();
+    final kind = (merged['kind']?.toString() ?? '').trim();
+    final dedupKey =
+        (merged['dedupeKey']?.toString() ??
+                message.messageId ??
+                '$kind:${merged['recordId']}:$title')
+            .trim();
+
+    if (!isBackground && onForegroundData != null) {
+      onForegroundData(merged);
+    }
+
+    // If the user is actively viewing this exact DM conversation in foreground, skip sound/banner.
+    final convId = (merged['conversationId']?.toString() ?? '').trim();
+    if (!isBackground &&
+        (kind == 'dm-message' || merged['table'] == 'dm_messages') &&
+        convId.isNotEmpty &&
+        activeDmConversationId == convId) {
+      return;
+    }
+
+    final svc =
+        instance ?? NotificationService(reliability: DeviceReliabilityService());
+    await svc.initialize();
+
+    // When Android OS already displayed the system notification (background/killed + notification block),
+    // mark dedupe key and exit cleanly so the user never receives duplicate notifications.
+    if (isBackground && message.notification != null) {
+      if (dedupKey.isNotEmpty) {
+        await svc._isDuplicateAlert(dedupKey);
+      }
+      return;
+    }
+
+    final prefs = await svc.mergeWithDeviceSoundPrefs(ReminderPrefs.defaults);
+    final bypassQuiet =
+        kind == 'dm-message' ||
+        kind == 'app-update' ||
+        kind == 'admin-popup';
+    final channelOverride = (merged['channelId']?.toString() ?? '').trim();
+    final route = routeFromNotificationData(merged);
+
+    await svc.sendImmediatePhoneAlert(
+      title: title,
+      body: body,
+      prefs: prefs,
+      dedupKey: dedupKey,
+      bypassQuietHours: bypassQuiet,
+      channelIdOverride: channelOverride.isNotEmpty ? channelOverride : null,
+      routePayload: route,
+    );
+  }
 
   Future<void> initialize() async {
     if (_initialized || kIsWeb) {
@@ -89,16 +203,124 @@ class NotificationService {
           '@mipmap/ic_launcher',
         );
         const settings = InitializationSettings(android: androidInit);
-        await _plugin.initialize(settings: settings);
+        await _plugin.initialize(
+          settings: settings,
+          onDidReceiveNotificationResponse: _handleLocalNotificationTap,
+        );
+        final launchDetails = await _plugin.getNotificationAppLaunchDetails();
+        final launchPayload =
+            launchDetails?.notificationResponse?.payload?.trim() ?? '';
+        if ((launchDetails?.didNotificationLaunchApp ?? false) &&
+            launchPayload.isNotEmpty) {
+          _recordTapPayload(launchPayload);
+        }
         await _ensureBundledAndroidChannels();
         _pluginReady = true;
       }
     } catch (_) {
-      // Safe fallback when running on desktop/headless test bindings without
-      // a registered local notifications platform implementation.
       _pluginReady = false;
     }
     _initialized = true;
+  }
+
+  void _handleLocalNotificationTap(NotificationResponse response) {
+    final payload = response.payload?.trim() ?? '';
+    if (payload.isEmpty) return;
+    _recordTapPayload(payload);
+  }
+
+  void _recordTapPayload(String rawPayload) {
+    var route = '/';
+    if (rawPayload.startsWith('/')) {
+      route = rawPayload;
+    } else if (rawPayload.startsWith('{')) {
+      try {
+        final decoded = Map<String, dynamic>.from(
+          jsonDecode(rawPayload) as Map,
+        );
+        route = routeFromNotificationData(decoded);
+      } catch (_) {}
+    }
+    _pendingLaunchRoute = route;
+    _onTapRouteCallback?.call(route);
+  }
+
+  String? consumePendingLaunchRoute() {
+    final next = _pendingLaunchRoute;
+    _pendingLaunchRoute = null;
+    return next;
+  }
+
+  Future<void> bindFirebaseMessaging({
+    String? Function()? activeDmConversationIdProvider,
+    void Function(Map<String, dynamic> data)? onForegroundData,
+    void Function(String token)? onTokenRefresh,
+    void Function(String route)? onTapRoute,
+  }) async {
+    _activeDmConversationIdProvider = activeDmConversationIdProvider;
+    _onForegroundPushCallback = onForegroundData;
+    _onTokenRefreshCallback = onTokenRefresh;
+    _onTapRouteCallback = onTapRoute;
+
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    if (_fcmListenersBound) return;
+    _fcmListenersBound = true;
+
+    try {
+      if (Firebase.apps.isEmpty) {
+        await Firebase.initializeApp();
+      }
+      await FirebaseMessaging.instance.setForegroundNotificationPresentationOptions(
+        alert: false,
+        badge: true,
+        sound: false,
+      );
+
+      _fcmOnMessageSub = FirebaseMessaging.onMessage.listen((msg) {
+        unawaited(
+          handleRemoteMessage(
+            msg,
+            isBackground: false,
+            instance: this,
+            activeDmConversationId: _activeDmConversationIdProvider?.call(),
+            onForegroundData: _onForegroundPushCallback,
+          ),
+        );
+      });
+
+      _fcmOpenedSub = FirebaseMessaging.onMessageOpenedApp.listen((msg) {
+        final route = routeFromNotificationData(
+          Map<String, dynamic>.from(msg.data),
+        );
+        _pendingLaunchRoute = route;
+        _onTapRouteCallback?.call(route);
+      });
+
+      _fcmTokenRefreshSub = FirebaseMessaging.instance.onTokenRefresh.listen((
+        token,
+      ) {
+        if (token.trim().isNotEmpty) {
+          _onTokenRefreshCallback?.call(token.trim());
+        }
+      });
+
+      final initialMsg = await FirebaseMessaging.instance.getInitialMessage();
+      if (initialMsg != null) {
+        final route = routeFromNotificationData(
+          Map<String, dynamic>.from(initialMsg.data),
+        );
+        _pendingLaunchRoute = route;
+        _onTapRouteCallback?.call(route);
+      }
+    } catch (_) {
+      _fcmListenersBound = false;
+    }
+  }
+
+  void disposeListeners() {
+    _fcmOnMessageSub?.cancel();
+    _fcmOpenedSub?.cancel();
+    _fcmTokenRefreshSub?.cancel();
   }
 
   Future<void> _ensureBundledAndroidChannels() async {
@@ -145,6 +367,24 @@ class NotificationService {
         name: 'Samay Silent Alerts',
         sound: '',
         silent: true,
+      ),
+      (
+        id: 'dm-messages',
+        name: 'Samay Direct Messages',
+        sound: 'samay_chime',
+        silent: false,
+      ),
+      (
+        id: 'room-messages',
+        name: 'Samay Room Chat',
+        sound: 'samay_pulse',
+        silent: false,
+      ),
+      (
+        id: 'app-updates',
+        name: 'Samay App Updates',
+        sound: 'samay_chime',
+        silent: false,
       ),
     ];
 
@@ -296,18 +536,30 @@ class NotificationService {
     required ReminderPrefs prefs,
     String dedupKey = '',
     bool bypassQuietHours = false,
+    String? channelIdOverride,
+    String? routePayload,
   }) async {
     if (kIsWeb) return;
     await initialize();
+    if (!_pluginReady) return;
     if (!bypassQuietHours && isWithinQuietHours(prefs)) return;
     if (dedupKey.isNotEmpty && await _isDuplicateAlert(dedupKey)) return;
 
-    final channelId = await resolveChannelId(prefs);
-    final isSilent = prefs.notificationSound == 'silent';
+    final channelId =
+        (channelIdOverride != null && channelIdOverride.isNotEmpty)
+        ? channelIdOverride
+        : await resolveChannelId(prefs);
+    final isSilent =
+        channelId == 'deadline-alerts-silent' ||
+        prefs.notificationSound == 'silent';
     await _plugin.show(
-      id: DateTime.now().millisecondsSinceEpoch.remainder(100000),
+      id: (dedupKey.isNotEmpty
+              ? dedupKey.hashCode
+              : DateTime.now().millisecondsSinceEpoch) &
+          0x7fffffff,
       title: title,
       body: body,
+      payload: routePayload,
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
           channelId,
@@ -435,7 +687,15 @@ class NotificationService {
         .resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin
         >();
-    return await androidImpl?.requestNotificationsPermission() ?? true;
+    final localGranted =
+        await androidImpl?.requestNotificationsPermission() ?? true;
+    try {
+      if (Firebase.apps.isEmpty) {
+        await Firebase.initializeApp();
+      }
+      await FirebaseMessaging.instance.requestPermission();
+    } catch (_) {}
+    return localGranted;
   }
 
   Future<String?> getFcmDeviceToken() async {

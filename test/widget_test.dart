@@ -1085,5 +1085,33 @@ void main() {
       expect(tester.takeException(), isNull);
       ctrl.dispose();
     });
+
+    test('NotificationService routes DM, room chat, app update, and deadline pushes cleanly', () {
+      expect(
+        NotificationService.routeFromNotificationData({
+          'kind': 'dm-message',
+          'senderId': 'peer-42',
+        }),
+        '/dm/peer-42',
+      );
+      expect(
+        NotificationService.routeFromNotificationData({
+          'kind': 'room-message',
+        }),
+        '/room-chat',
+      );
+      expect(
+        NotificationService.routeFromNotificationData({
+          'kind': 'app-update',
+        }),
+        '/app-update',
+      );
+      expect(
+        NotificationService.routeFromNotificationData({
+          'kind': 'deadline-event',
+        }),
+        '/',
+      );
+    });
   });
 }

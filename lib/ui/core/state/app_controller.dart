@@ -340,6 +340,11 @@ class AppController extends ChangeNotifier {
   bool get checkingReliability => _checkingReliability;
   bool _pushTokenRegistered = false;
   bool get pushTokenRegistered => _pushTokenRegistered;
+  String? _lastRegisteredPushSignature;
+  bool _hasCompletedRemoteSyncOnce = false;
+  Set<String> _seenDeadlineIds = <String>{};
+  Map<String, int> _seenDmAtByConv = <String, int>{};
+  bool _activeRoomChat = false;
 
   bool get isOnline => connectivity.isOnline;
 
@@ -357,6 +362,25 @@ class AppController extends ChangeNotifier {
     await _loadThemePrefs();
     await _loadPackageVersion();
     await notifications.initialize();
+    await notifications.bindFirebaseMessaging(
+      activeDmConversationIdProvider: () => _activeDmConversationId,
+      onForegroundData: (data) {
+        final kind = (data['kind']?.toString() ?? '').trim();
+        final table = (data['table']?.toString() ?? '').trim();
+        if (kind == 'dm-message' || table == 'dm_messages') {
+          unawaited(refreshDmConversations());
+        } else {
+          unawaited(refreshRemoteData());
+        }
+      },
+      onTokenRefresh: (token) {
+        final uid = _session?.user.id;
+        if (uid != null && token.isNotEmpty) {
+          unawaited(_registerPushTokenIfPossible(uid, tokenOverride: token));
+        }
+      },
+      onTapRoute: (_) => notifyListeners(),
+    );
 
     final client = SupabaseClientService.client;
     _authSub = client.auth.onAuthStateChange.listen(
@@ -643,6 +667,12 @@ class AppController extends ChangeNotifier {
     _dmConversations = const [];
     _dmSchemaReady = true;
     _activeDmConversationId = null;
+    _activeRoomChat = false;
+    _lastRegisteredPushSignature = null;
+    _pushTokenRegistered = false;
+    _hasCompletedRemoteSyncOnce = false;
+    _seenDeadlineIds = <String>{};
+    _seenDmAtByConv = <String, int>{};
     _adminPopups = const [];
     _activeAdminPopup = null;
     _activePatchUpdate = null;
@@ -732,6 +762,36 @@ class AppController extends ChangeNotifier {
       } else {
         _participants = const [];
       }
+
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      if (_hasCompletedRemoteSyncOnce && !kIsWeb) {
+        var newDeadlineCount = 0;
+        for (final d in _deadlines) {
+          if (_seenDeadlineIds.contains(d.id)) continue;
+          if (d.completed || d.dueAt <= nowMs) continue;
+          if (_courseAlerts[d.courseCode] == false) continue;
+          if (newDeadlineCount >= 2) break;
+          newDeadlineCount += 1;
+          unawaited(
+            notifications.sendImmediatePhoneAlert(
+              title: 'New ${d.type.wireValue}: ${d.courseCode}',
+              body: '"${d.title}" — ${d.submissionMode}.',
+              prefs: _reminderPrefs,
+              dedupKey: '${d.id}:${d.dueAt}:${d.title}',
+              routePayload: '/',
+            ),
+          );
+        }
+        _notifyNewUnreadDms(uid);
+      } else {
+        for (final c in _dmConversations) {
+          if (c.lastMessageAtMs > 0) {
+            _seenDmAtByConv[c.id] = c.lastMessageAtMs;
+          }
+        }
+      }
+      _seenDeadlineIds = _deadlines.map((d) => d.id).toSet();
+      _hasCompletedRemoteSyncOnce = true;
 
       await _evaluatePopupsAndUpdates(uid);
       await _rescheduleAlerts();
@@ -835,18 +895,26 @@ class AppController extends ChangeNotifier {
     );
   }
 
-  Future<void> _registerPushTokenIfPossible(String userId) async {
-    if (kIsWeb || _pushTokenRegistered) return;
-    final token = await notifications.getFcmDeviceToken();
+  Future<void> _registerPushTokenIfPossible(
+    String userId, {
+    String? tokenOverride,
+  }) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    final token = (tokenOverride ?? await notifications.getFcmDeviceToken())
+        ?.trim();
     if (token == null || token.isEmpty) return;
+    final channelId = await notifications.resolveChannelId(_reminderPrefs);
+    final signature = '$userId|${_profile.roomId ?? ''}|$token|$channelId';
+    if (signature == _lastRegisteredPushSignature) return;
     try {
       await _academic.upsertDevicePushToken(
         userId: userId,
         roomId: _profile.roomId,
         devicePushToken: token,
         platform: 'android',
-        appVersion: _installedAppVersion,
+        appVersion: '$_installedAppVersion|$channelId',
       );
+      _lastRegisteredPushSignature = signature;
       _pushTokenRegistered = true;
     } catch (_) {}
   }
@@ -870,6 +938,44 @@ class AppController extends ChangeNotifier {
     _activeDmConversationId = conversationId;
   }
 
+  void setActiveRoomChat(bool active) {
+    _activeRoomChat = active;
+  }
+
+  String? consumePendingNotificationRoute() =>
+      notifications.consumePendingLaunchRoute();
+
+  void _notifyNewUnreadDms(String uid) {
+    if (kIsWeb) return;
+    for (final conv in _dmConversations) {
+      final prevMs = _seenDmAtByConv[conv.id] ?? 0;
+      if (conv.lastMessageAtMs <= prevMs) continue;
+      _seenDmAtByConv[conv.id] = conv.lastMessageAtMs;
+      if (!conv.hasUnreadFor(uid)) continue;
+      if (_activeDmConversationId == conv.id) continue;
+
+      final peerId = conv.peerIdFor(uid);
+      var peerName = 'Class Member';
+      for (final m in _roomMembers) {
+        if (m.id == peerId) {
+          peerName = m.fullName;
+          break;
+        }
+      }
+      unawaited(
+        notifications.sendImmediatePhoneAlert(
+          title: peerName,
+          body: conv.lastMessageText,
+          prefs: _reminderPrefs,
+          dedupKey: 'dm:${conv.id}:${conv.lastMessageAt}',
+          bypassQuietHours: true,
+          channelIdOverride: 'dm-messages',
+          routePayload: '/dm/$peerId',
+        ),
+      );
+    }
+  }
+
   Future<void> refreshDmConversations() async {
     if (_session == null) return;
     try {
@@ -884,6 +990,8 @@ class AppController extends ChangeNotifier {
             (c) => c.id == _activeDmConversationId && c.hasUnreadFor(uid),
           )) {
         unawaited(markDmRead(_activeDmConversationId!));
+      } else if (uid != null && _hasCompletedRemoteSyncOnce) {
+        _notifyNewUnreadDms(uid);
       }
     } catch (_) {}
   }
@@ -983,6 +1091,41 @@ class AppController extends ChangeNotifier {
           schema: 'public',
           table: 'dm_conversations',
           callback: (_) => unawaited(refreshDmConversations()),
+        )
+        .onPostgresChanges(
+          event: PostgresChangeEvent.insert,
+          schema: 'public',
+          table: 'room_messages',
+          callback: (payload) {
+            if (_activeRoomChat || kIsWeb) return;
+            final record = payload.newRecord;
+            if (record.isEmpty) return;
+            final uid = _session?.user.id;
+            final senderId = record['sender_id']?.toString() ?? '';
+            final msgRoomId = record['room_id']?.toString() ?? '';
+            if (uid == null || senderId == uid) return;
+            if (_role != UserRole.admin &&
+                _profile.roomId != null &&
+                msgRoomId != _profile.roomId) {
+              return;
+            }
+            final senderName =
+                record['sender_name']?.toString().trim() ?? 'Class Member';
+            final body = record['body']?.toString().trim() ?? '';
+            if (body.isEmpty) return;
+            final msgId = record['id']?.toString() ?? '';
+            unawaited(
+              notifications.sendImmediatePhoneAlert(
+                title: '$senderName • Room Chat',
+                body: body,
+                prefs: _reminderPrefs,
+                dedupKey: 'room-msg:$msgId',
+                bypassQuietHours: false,
+                channelIdOverride: 'room-messages',
+                routePayload: '/room-chat',
+              ),
+            );
+          },
         )
         .subscribe();
   }
@@ -1357,6 +1500,7 @@ class AppController extends ChangeNotifier {
           'reminder_prefs': next.toJson(),
         });
       } catch (_) {}
+      unawaited(_registerPushTokenIfPossible(uid));
     }
   }
 
@@ -1716,6 +1860,8 @@ class AppController extends ChangeNotifier {
       final granted = await notifications.requestPermission();
       if (!granted) {
         await _reliability.openNotificationSettings();
+      } else if (_session != null) {
+        unawaited(_registerPushTokenIfPossible(_session!.user.id));
       }
     } else if (target == 'exact-alarm' ||
         (target == 'next' &&
@@ -1809,6 +1955,7 @@ class AppController extends ChangeNotifier {
       if (isNewer) {
         final prevPendingId = _pendingApkUpdate?.id;
         _pendingApkUpdate = latest;
+        unawaited(_notifyAppUpdateOnce(latest));
         final dismissedUpdate = await _cache.getDismissedUpdateId();
         if (dismissedUpdate != latest.id) {
           _activePatchUpdate = latest;
@@ -1825,6 +1972,25 @@ class AppController extends ChangeNotifier {
     } finally {
       _bgUpdateCheckInFlight = false;
     }
+  }
+
+  Future<void> _notifyAppUpdateOnce(AppPatchUpdate latest) async {
+    if (kIsWeb) return;
+    try {
+      final sp = await SharedPreferences.getInstance();
+      final key = 'samay:notified-apk-update:${latest.versionLabel.trim()}';
+      if (sp.getBool(key) == true) return;
+      await sp.setBool(key, true);
+      await notifications.sendImmediatePhoneAlert(
+        title: 'App Update ${latest.versionLabel}: ${latest.title}',
+        body: latest.message,
+        prefs: _reminderPrefs,
+        dedupKey: 'app-update:${latest.id}',
+        bypassQuietHours: true,
+        channelIdOverride: 'app-updates',
+        routePayload: '/app-update',
+      );
+    } catch (_) {}
   }
 
   Future<void> onAppResumedFromBackground() async {
@@ -1964,6 +2130,7 @@ class AppController extends ChangeNotifier {
   void dispose() {
     connectivity.removeListener(_connectivityListener);
     _authSub?.cancel();
+    notifications.disposeListeners();
     _teardownRealtime();
     _stopPeriodicTimers();
     _bgUpdateTimer?.cancel();

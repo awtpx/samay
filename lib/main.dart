@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -27,6 +29,17 @@ import 'ui/core/widgets/reliability_permission_modal.dart';
 import 'ui/core/widgets/status_popup_modal.dart';
 import 'ui/core/widgets/toast_banner.dart';
 
+@pragma('vm:entry-point')
+Future<void> samayFirebaseBackgroundHandler(RemoteMessage message) async {
+  WidgetsFlutterBinding.ensureInitialized();
+  try {
+    if (Firebase.apps.isEmpty) {
+      await Firebase.initializeApp();
+    }
+  } catch (_) {}
+  await NotificationService.handleRemoteMessage(message, isBackground: true);
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   PlatformDispatcher.instance.onError = (error, stack) {
@@ -35,6 +48,15 @@ Future<void> main() async {
     return isNetworkError(error);
   };
   await SupabaseClientService.initialize();
+
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    try {
+      if (Firebase.apps.isEmpty) {
+        await Firebase.initializeApp();
+      }
+      FirebaseMessaging.onBackgroundMessage(samayFirebaseBackgroundHandler);
+    } catch (_) {}
+  }
 
   final reliability = DeviceReliabilityService();
   final controller = AppController(
@@ -116,6 +138,18 @@ class _SamayAppState extends State<SamayApp> with WidgetsBindingObserver {
     }
     _checkingWidgetRoute = true;
     try {
+      final notifRoute = _app.consumePendingNotificationRoute();
+      if (notifRoute != null && notifRoute.isNotEmpty) {
+        if (!mounted) return;
+        if (notifRoute == '/') {
+          _router.go('/');
+        } else {
+          _router.go('/');
+          _router.push(notifRoute);
+        }
+        return;
+      }
+
       final targetRoute = await _app.consumePendingWidgetLaunchRoute();
       if (!mounted || targetRoute == null) return;
       if (targetRoute == '/attendance') {

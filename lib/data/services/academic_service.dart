@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -89,18 +90,23 @@ class AcademicService {
     required String table,
     required Map<String, dynamic> record,
   }) async {
+    final payload = {
+      'type': type,
+      'table': table,
+      'schema': 'public',
+      'record': record,
+    };
     try {
-      await _client.functions.invoke(
-        'bright-responder',
-        body: {
-          'type': type,
-          'table': table,
-          'schema': 'public',
-          'record': record,
-        },
-      );
+      await _client.functions.invoke('bright-responder', body: payload);
+      return;
     } catch (_) {
-      // Non-fatal push trigger
+      // Fallback cleanly to live rapid-action / sync-push-dispatch slug
+    }
+    for (final fnName in const ['rapid-action', 'sync-push-dispatch']) {
+      try {
+        await _client.functions.invoke(fnName, body: payload);
+        return;
+      } catch (_) {}
     }
   }
 
@@ -1075,7 +1081,15 @@ class AcademicService {
         })
         .select()
         .single();
-    return RoomMessage.fromJson(Map<String, dynamic>.from(row));
+    final map = Map<String, dynamic>.from(row);
+    unawaited(
+      _notifyBrightResponder(
+        type: 'INSERT',
+        table: 'room_messages',
+        record: map,
+      ),
+    );
+    return RoomMessage.fromJson(map);
   }
 
   Future<void> deleteRoomMessage(String messageId) async {
@@ -1177,7 +1191,15 @@ class AcademicService {
         })
         .select()
         .single();
-    return DmMessage.fromJson(Map<String, dynamic>.from(row));
+    final map = Map<String, dynamic>.from(row);
+    unawaited(
+      _notifyBrightResponder(
+        type: 'INSERT',
+        table: 'dm_messages',
+        record: map,
+      ),
+    );
+    return DmMessage.fromJson(map);
   }
 
   Future<void> softDeleteDmMessage(String messageId) async {

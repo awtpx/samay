@@ -30,11 +30,19 @@ class _RoomChatScreenState extends State<RoomChatScreen> {
   bool _schemaReady = true;
   bool _sending = false;
   RealtimeChannel? _channel;
+  AppController? _appRef;
 
   @override
   void initState() {
     super.initState();
     Future.microtask(_initRoom);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _appRef = context.read<AppController>();
+    _appRef?.setActiveRoomChat(true);
   }
 
   void _initRoom() {
@@ -181,6 +189,7 @@ class _RoomChatScreenState extends State<RoomChatScreen> {
 
   @override
   void dispose() {
+    _appRef?.setActiveRoomChat(false);
     if (_channel != null) {
       SupabaseClientService.client.removeChannel(_channel!);
     }

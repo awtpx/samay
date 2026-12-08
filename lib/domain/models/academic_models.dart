@@ -398,6 +398,9 @@ class ClassRoom {
     required this.semesterBadge,
     required this.secretCode,
     required this.createdAt,
+    this.university = '',
+    this.department = '',
+    this.section = '',
   });
 
   final String id;
@@ -405,6 +408,26 @@ class ClassRoom {
   final String semesterBadge;
   final String secretCode;
   final String createdAt;
+  final String university;
+  final String department;
+  final String section;
+
+  /// Generates default split lab batches from section (e.g., "E" -> ["E1", "E2"]).
+  List<String> get defaultBatchesFromSection {
+    final clean = section.trim().toUpperCase();
+    if (clean.isEmpty) return const ['E1', 'E2'];
+    if (clean.length <= 3) return ['${clean}1', '${clean}2'];
+    return const ['B1', 'B2'];
+  }
+
+  String get institutionLine {
+    final parts = <String>[
+      if (university.trim().isNotEmpty) university.trim(),
+      if (department.trim().isNotEmpty) department.trim(),
+      if (section.trim().isNotEmpty) 'Section ${section.trim().toUpperCase()}',
+    ];
+    return parts.join(' • ');
+  }
 
   factory ClassRoom.fromJson(Map<String, dynamic> json) => ClassRoom(
     id: json['id']?.toString() ?? '',
@@ -417,6 +440,9 @@ class ClassRoom {
         json['secret_code']?.toString() ?? json['secretCode']?.toString() ?? '',
     createdAt:
         json['created_at']?.toString() ?? json['createdAt']?.toString() ?? '',
+    university: json['university']?.toString() ?? '',
+    department: json['department']?.toString() ?? '',
+    section: json['section']?.toString() ?? '',
   );
 
   Map<String, dynamic> toJson() => {
@@ -425,6 +451,9 @@ class ClassRoom {
     'semesterBadge': semesterBadge,
     'secretCode': secretCode,
     'createdAt': createdAt,
+    if (university.isNotEmpty) 'university': university,
+    if (department.isNotEmpty) 'department': department,
+    if (section.isNotEmpty) 'section': section,
   };
 }
 

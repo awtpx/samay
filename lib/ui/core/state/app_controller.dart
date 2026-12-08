@@ -218,14 +218,46 @@ class AppController extends ChangeNotifier {
 
   String? _activeDmConversationId;
 
-  // Class Timetable (Mon-Sat, Multi-period Labs, Split Batches)
-  RoomTimetableMeta? _timetableMeta;
-  RoomTimetableMeta? get timetableMeta => _timetableMeta;
-  RoomTimetableMeta get effectiveTimetableMeta =>
-      _timetableMeta ?? RoomTimetableMeta(roomId: _profile.roomId ?? '');
+  // Class Timetable (Per-Room Isolated: Dynamic Periods, Split Batches, Working Days)
+  final Map<String, RoomTimetableMeta> _timetableMetaByRoom = {};
+  final Map<String, List<TimetableSlot>> _timetableSlotsByRoom = {};
 
-  List<TimetableSlot> _timetableSlots = const [];
-  List<TimetableSlot> get timetableSlots => _timetableSlots;
+  String? get _activeStudentRoomId {
+    final pid = _profile.roomId;
+    if (pid != null && pid.trim().isNotEmpty) return pid;
+    if (_rooms.isNotEmpty) return _rooms.first.id;
+    return null;
+  }
+
+  RoomTimetableMeta? get timetableMeta =>
+      _activeStudentRoomId != null ? _timetableMetaByRoom[_activeStudentRoomId] : null;
+
+  RoomTimetableMeta get effectiveTimetableMeta {
+    final rid = _activeStudentRoomId ?? '';
+    return effectiveTimetableMetaForRoom(rid);
+  }
+
+  List<TimetableSlot> get timetableSlots =>
+      _activeStudentRoomId != null
+          ? (_timetableSlotsByRoom[_activeStudentRoomId] ?? const [])
+          : const [];
+
+  RoomTimetableMeta? timetableMetaForRoom(String roomId) =>
+      _timetableMetaByRoom[roomId];
+
+  RoomTimetableMeta effectiveTimetableMetaForRoom(String roomId) {
+    final existing = _timetableMetaByRoom[roomId];
+    if (existing != null) return existing;
+    final room = _rooms.cast<ClassRoom?>().firstWhere(
+          (r) => r?.id == roomId,
+          orElse: () => null,
+        );
+    if (room != null) return RoomTimetableMeta.forRoom(room);
+    return RoomTimetableMeta(roomId: roomId);
+  }
+
+  List<TimetableSlot> timetableSlotsForRoom(String roomId) =>
+      _timetableSlotsByRoom[roomId] ?? const [];
 
   bool _timetableSchemaReady = true;
   bool get timetableSchemaReady => _timetableSchemaReady;
@@ -245,8 +277,18 @@ class AppController extends ChangeNotifier {
     List<TimetableSlot> slots, {
     String preferredBatch = 'ALL',
   }) {
-    _timetableMeta = meta;
-    _timetableSlots = slots;
+    final rid = meta.roomId.isNotEmpty ? meta.roomId : (_activeStudentRoomId ?? '');
+    if (rid.isEmpty) {
+      _profile = _profile.copyWith(roomId: 'room-default');
+      _timetableMetaByRoom['room-default'] = meta.copyWith(roomId: 'room-default');
+      _timetableSlotsByRoom['room-default'] = slots;
+    } else {
+      if (_profile.roomId == null || _profile.roomId!.isEmpty) {
+        _profile = _profile.copyWith(roomId: rid);
+      }
+      _timetableMetaByRoom[rid] = meta;
+      _timetableSlotsByRoom[rid] = slots;
+    }
     _preferredBatch = preferredBatch;
     notifyListeners();
   }
@@ -593,8 +635,21 @@ class AppController extends ChangeNotifier {
     _participants = cached.participants;
     _roomMembers = cached.roomMembers;
     _dmConversations = cached.dmConversations;
-    _timetableMeta = cached.timetableMeta;
-    _timetableSlots = cached.timetableSlots;
+    _timetableMetaByRoom
+      ..clear()
+      ..addAll(cached.timetableMetaByRoom);
+    _timetableSlotsByRoom
+      ..clear()
+      ..addAll(cached.timetableSlotsByRoom);
+    if (_timetableMetaByRoom.isEmpty && cached.timetableMeta != null) {
+      final rid = cached.timetableMeta!.roomId.isNotEmpty
+          ? cached.timetableMeta!.roomId
+          : (_activeStudentRoomId ?? '');
+      if (rid.isNotEmpty) {
+        _timetableMetaByRoom[rid] = cached.timetableMeta!;
+        _timetableSlotsByRoom[rid] = cached.timetableSlots;
+      }
+    }
     notifyListeners();
     unawaited(syncHomeWidgetSnapshot());
   }
@@ -859,8 +914,16 @@ class AppController extends ChangeNotifier {
             List<TimetableSlot> slots,
             bool schemaReady,
           });
-      _timetableMeta = ttRes.meta;
-      _timetableSlots = ttRes.slots;
+      final primaryRid =
+          _profile.roomId ?? (_rooms.isNotEmpty ? _rooms.first.id : null);
+      if (primaryRid != null && primaryRid.isNotEmpty) {
+        if (ttRes.meta != null) {
+          _timetableMetaByRoom[primaryRid] = ttRes.meta!;
+        } else {
+          _timetableMetaByRoom.remove(primaryRid);
+        }
+        _timetableSlotsByRoom[primaryRid] = ttRes.slots;
+      }
       _timetableSchemaReady = ttRes.schemaReady;
 
       await _loadTimetablePrefs(uid);
@@ -936,8 +999,14 @@ class AppController extends ChangeNotifier {
         participants: _participants,
         roomMembers: _roomMembers,
         dmConversations: _dmConversations,
-        timetableMeta: _timetableMeta,
-        timetableSlots: _timetableSlots,
+        timetableMeta: timetableMeta,
+        timetableSlots: timetableSlots,
+        timetableMetaByRoom: Map<String, RoomTimetableMeta>.from(
+          _timetableMetaByRoom,
+        ),
+        timetableSlotsByRoom: Map<String, List<TimetableSlot>>.from(
+          _timetableSlotsByRoom,
+        ),
         latestPatchUpdate: _appUpdates.isNotEmpty ? _appUpdates.first : null,
         savedAt: DateTime.now().millisecondsSinceEpoch,
       ),
@@ -1002,8 +1071,8 @@ class AppController extends ChangeNotifier {
       prefs: _reminderPrefs,
       userRoomId: _profile.roomId,
       role: _role,
-      timetableMeta: _timetableMeta,
-      timetableSlots: _timetableSlots,
+      timetableMeta: timetableMeta,
+      timetableSlots: timetableSlots,
       selectedBatch: _preferredBatch,
       classReminderEnabled: _classReminderEnabled,
     );
@@ -1160,40 +1229,48 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> refreshTimetable({String? roomId}) async {
-    final targetRoomId = roomId ??
-        _profile.roomId ??
-        (_rooms.isNotEmpty ? _rooms.first.id : null);
+    final targetRoomId = roomId ?? _activeStudentRoomId;
     if (targetRoomId == null || targetRoomId.isEmpty) return;
     try {
       final res = await _academic.fetchRoomTimetable(targetRoomId);
-      _timetableMeta = res.meta;
-      _timetableSlots = res.slots;
+      if (res.meta != null) {
+        _timetableMetaByRoom[targetRoomId] = res.meta!;
+      } else {
+        _timetableMetaByRoom.remove(targetRoomId);
+      }
+      _timetableSlotsByRoom[targetRoomId] = res.slots;
       _timetableSchemaReady = res.schemaReady;
       notifyListeners();
       final uid = _session?.user.id;
       if (uid != null) {
         await _writeSnapshotToCache(uid);
       }
-      await _rescheduleAlerts();
-      unawaited(syncHomeWidgetSnapshot());
+      if (targetRoomId == _activeStudentRoomId) {
+        await _rescheduleAlerts();
+        unawaited(syncHomeWidgetSnapshot());
+      }
     } catch (_) {}
   }
 
   Future<String?> saveTimetableMeta(RoomTimetableMeta meta) async {
+    final rid = meta.roomId;
+    if (rid.isEmpty) return 'Room ID is missing.';
     try {
       final uid = _session?.user.id;
       if (_session == null) {
-        _timetableMeta = meta;
+        _timetableMetaByRoom[rid] = meta;
         notifyListeners();
         return null;
       }
       final saved = await _academic.upsertRoomTimetableMeta(meta, updatedBy: uid);
-      _timetableMeta = saved;
+      _timetableMetaByRoom[rid] = saved;
       _timetableSchemaReady = true;
       notifyListeners();
       if (uid != null) await _writeSnapshotToCache(uid);
-      await _rescheduleAlerts();
-      unawaited(syncHomeWidgetSnapshot());
+      if (rid == _activeStudentRoomId) {
+        await _rescheduleAlerts();
+        unawaited(syncHomeWidgetSnapshot());
+      }
       return null;
     } catch (err) {
       return extractErrorInfo(err).message;
@@ -1203,90 +1280,80 @@ class AppController extends ChangeNotifier {
   Future<String?> saveTimetableSlot(
     TimetableSlot slot, {
     RoomTimetableMeta? ensureMeta,
+    bool forceSaveMeta = false,
   }) async {
+    final rid = slot.roomId;
+    if (rid.isEmpty) return 'Room ID is missing.';
     try {
       final uid = _session?.user.id;
+      final existingSlots = _timetableSlotsByRoom[rid] ?? const <TimetableSlot>[];
       if (_session == null) {
         final nextId = slot.id.isEmpty
             ? 'local-${DateTime.now().millisecondsSinceEpoch}'
             : slot.id;
         final saved = slot.copyWith(id: nextId);
-        if (ensureMeta != null && _timetableMeta == null) {
-          _timetableMeta = ensureMeta;
+        if (ensureMeta != null &&
+            (forceSaveMeta || _timetableMetaByRoom[rid] == null)) {
+          _timetableMetaByRoom[rid] = ensureMeta;
         }
-        _timetableSlots = [
-          ..._timetableSlots.where((s) => s.id != nextId),
+        _timetableSlotsByRoom[rid] = [
+          ...existingSlots.where((s) => s.id != nextId),
           saved,
         ];
         notifyListeners();
         return null;
       }
 
-      if (ensureMeta != null && _timetableMeta == null) {
-        _timetableMeta = await _academic.upsertRoomTimetableMeta(
+      if (ensureMeta != null &&
+          (forceSaveMeta || _timetableMetaByRoom[rid] == null)) {
+        _timetableMetaByRoom[rid] = await _academic.upsertRoomTimetableMeta(
           ensureMeta,
           updatedBy: uid,
         );
-      } else if (_timetableMeta == null) {
-        _timetableMeta = await _academic.upsertRoomTimetableMeta(
-          RoomTimetableMeta(roomId: slot.roomId),
+      } else if (_timetableMetaByRoom[rid] == null) {
+        _timetableMetaByRoom[rid] = await _academic.upsertRoomTimetableMeta(
+          effectiveTimetableMetaForRoom(rid),
           updatedBy: uid,
         );
       }
 
       final saved = await _academic.upsertTimetableSlot(slot);
-      _timetableSlots = [
-        ..._timetableSlots.where((s) => s.id != saved.id && s.id != slot.id),
+      _timetableSlotsByRoom[rid] = [
+        ...existingSlots.where((s) => s.id != saved.id && s.id != slot.id),
         saved,
       ];
       _timetableSchemaReady = true;
       notifyListeners();
       if (uid != null) await _writeSnapshotToCache(uid);
-      await _rescheduleAlerts();
-      unawaited(syncHomeWidgetSnapshot());
+      if (rid == _activeStudentRoomId) {
+        await _rescheduleAlerts();
+        unawaited(syncHomeWidgetSnapshot());
+      }
       return null;
     } catch (err) {
       return extractErrorInfo(err).message;
     }
   }
 
-  Future<String?> deleteTimetableSlot(String slotId) async {
+  Future<String?> deleteTimetableSlot(String slotId, {String? roomId}) async {
     try {
       if (_session != null && !slotId.startsWith('local-')) {
         await _academic.deleteTimetableSlot(slotId);
       }
-      _timetableSlots = _timetableSlots.where((s) => s.id != slotId).toList();
-      notifyListeners();
-      final uid = _session?.user.id;
-      if (uid != null) await _writeSnapshotToCache(uid);
-      await _rescheduleAlerts();
-      unawaited(syncHomeWidgetSnapshot());
-      return null;
-    } catch (err) {
-      return extractErrorInfo(err).message;
-    }
-  }
-
-  Future<String?> loadChristPresetIntoRoom(String roomId) async {
-    final meta = TimetablePresets.christ1BtphyEMeta(roomId);
-    final slots = TimetablePresets.christ1BtphyESlots(roomId);
-    try {
-      final uid = _session?.user.id;
-      if (_session == null) {
-        _timetableMeta = meta;
-        _timetableSlots = slots;
-        notifyListeners();
-        return null;
+      if (roomId != null && roomId.isNotEmpty) {
+        _timetableSlotsByRoom[roomId] =
+            (_timetableSlotsByRoom[roomId] ?? const [])
+                .where((s) => s.id != slotId)
+                .toList();
+      } else {
+        for (final rid in _timetableSlotsByRoom.keys.toList()) {
+          _timetableSlotsByRoom[rid] = _timetableSlotsByRoom[rid]!
+              .where((s) => s.id != slotId)
+              .toList();
+        }
       }
-      final res = await _academic.bulkReplaceTimetable(
-        meta: meta,
-        slots: slots,
-        updatedBy: uid,
-      );
-      _timetableMeta = res.meta;
-      _timetableSlots = res.slots;
-      _timetableSchemaReady = true;
       notifyListeners();
+      final uid = _session?.user.id;
       if (uid != null) await _writeSnapshotToCache(uid);
       await _rescheduleAlerts();
       unawaited(syncHomeWidgetSnapshot());
@@ -1300,7 +1367,7 @@ class AppController extends ChangeNotifier {
     try {
       final count = await _academic.syncRoomSubjectsFromTimetable(
         roomId: roomId,
-        slots: _timetableSlots,
+        slots: timetableSlotsForRoom(roomId),
       );
       if (count == 0) return 'No course codes found in timetable.';
       await refreshRemoteData();
@@ -1362,13 +1429,31 @@ class AppController extends ChangeNotifier {
           event: PostgresChangeEvent.all,
           schema: 'public',
           table: 'room_timetables',
-          callback: (_) => unawaited(refreshTimetable()),
+          callback: (payload) {
+            final rid = payload.newRecord['room_id']?.toString() ??
+                payload.oldRecord['room_id']?.toString();
+            if (rid != null && rid.isNotEmpty) {
+              if (_timetableMetaByRoom.containsKey(rid) ||
+                  rid == _activeStudentRoomId) {
+                unawaited(refreshTimetable(roomId: rid));
+              }
+            }
+          },
         )
         .onPostgresChanges(
           event: PostgresChangeEvent.all,
           schema: 'public',
           table: 'room_timetable_slots',
-          callback: (_) => unawaited(refreshTimetable()),
+          callback: (payload) {
+            final rid = payload.newRecord['room_id']?.toString() ??
+                payload.oldRecord['room_id']?.toString();
+            if (rid != null && rid.isNotEmpty) {
+              if (_timetableSlotsByRoom.containsKey(rid) ||
+                  rid == _activeStudentRoomId) {
+                unawaited(refreshTimetable(roomId: rid));
+              }
+            }
+          },
         )
         .onPostgresChanges(
           event: PostgresChangeEvent.insert,
@@ -1820,16 +1905,31 @@ class AppController extends ChangeNotifier {
     required String roomName,
     required String semesterBadge,
     required String secretCode,
+    String university = '',
+    String department = '',
+    String section = '',
   }) async {
     final uid = _session?.user.id;
     if (uid == null) return 'Sign in required.';
     try {
-      await _academic.createRoom(
+      final created = await _academic.createRoom(
         roomName: roomName,
         semesterBadge: semesterBadge,
         secretCode: secretCode,
         createdBy: uid,
+        university: university,
+        department: department,
+        section: section,
       );
+      // Pre-initialize clean section-aware timetable config for the new class room
+      try {
+        final initialMeta = RoomTimetableMeta.forRoom(created);
+        final savedMeta = await _academic.upsertRoomTimetableMeta(
+          initialMeta,
+          updatedBy: uid,
+        );
+        _timetableMetaByRoom[created.id] = savedMeta;
+      } catch (_) {}
       await refreshRemoteData();
       return null;
     } catch (err) {
@@ -1841,9 +1941,33 @@ class AppController extends ChangeNotifier {
     String roomId,
     String nextCode, [
     String? nextName,
-  ]) async {
+  ]) =>
+      updateRoomDetails(
+        roomId: roomId,
+        secretCode: nextCode,
+        roomName: nextName,
+      );
+
+  Future<String?> updateRoomDetails({
+    required String roomId,
+    required String secretCode,
+    String? roomName,
+    String? semesterBadge,
+    String? university,
+    String? department,
+    String? section,
+  }) async {
     try {
-      await _academic.updateRoomCode(roomId, nextCode, nextName);
+      final updated = await _academic.updateRoomDetails(
+        roomId: roomId,
+        secretCode: secretCode,
+        roomName: roomName,
+        semesterBadge: semesterBadge,
+        university: university,
+        department: department,
+        section: section,
+      );
+      _rooms = _rooms.map((r) => r.id == roomId ? updated : r).toList();
       await refreshRemoteData();
       return null;
     } catch (err) {
@@ -2186,8 +2310,8 @@ class AppController extends ChangeNotifier {
         signedIn: _isAuthenticated,
         deadlines: _isAuthenticated ? _deadlines : const [],
         attendanceSnapshot: attSnap,
-        timetableMeta: _isAuthenticated ? _timetableMeta : null,
-        timetableSlots: _isAuthenticated ? _timetableSlots : const [],
+        timetableMeta: _isAuthenticated ? timetableMeta : null,
+        timetableSlots: _isAuthenticated ? timetableSlots : const [],
         preferredBatch: _preferredBatch,
       );
       await homeWidget.updateWidgetSnapshot(payload);

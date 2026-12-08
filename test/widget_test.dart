@@ -1284,11 +1284,122 @@ void main() {
     });
   });
 
-  group('University Class Timetable (1BTPHY E & Split Batches)', () {
+  group('University Class Timetable (Section & Split Batches)', () {
+    RoomTimetableMeta buildTestMeta(String roomId) => RoomTimetableMeta(
+          roomId: roomId,
+          semesterLabel: '2026-27 (EVEN SEM)',
+          departmentName: 'Department of Sciences and Humanities',
+          classTeacher: 'Dr. Tanujit Biswas',
+          defaultRoomNo: 'Block II • Room 204',
+          batches: const ['E1', 'E2'],
+          periodDefinitions: TimetablePeriodDef.christDefaults,
+        );
+
+    List<TimetableSlot> buildTestSlots(String roomId) => [
+          TimetableSlot(
+            id: 'slot-mon-1',
+            roomId: roomId,
+            dayOfWeek: 1,
+            startPeriod: 1,
+            periodSpan: 2,
+            batch: 'ALL',
+            slotKind: TimetableSlotKind.lab,
+            courseCode: 'EG 235',
+            courseName: 'ENGINEERING GRAPHICS LAB',
+            facultyName: 'Dr Ramesha K & Dr Sajna Parimita Panigrahi',
+            notes: 'Batch E1 & E2',
+          ),
+          TimetableSlot(
+            id: 'slot-mon-3',
+            roomId: roomId,
+            dayOfWeek: 1,
+            startPeriod: 3,
+            courseCode: 'PH 232P',
+            courseName: 'PHYSICS',
+            facultyName: 'Dr. Tanujit Biswas',
+          ),
+          TimetableSlot(
+            id: 'slot-mon-5',
+            roomId: roomId,
+            dayOfWeek: 1,
+            startPeriod: 5,
+            periodSpan: 2,
+            slotKind: TimetableSlotKind.activity,
+            courseCode: 'TRN',
+            courseName: 'Placement Training',
+          ),
+          TimetableSlot(
+            id: 'slot-tue-1-e1',
+            roomId: roomId,
+            dayOfWeek: 2,
+            startPeriod: 1,
+            periodSpan: 2,
+            batch: 'E1',
+            slotKind: TimetableSlotKind.lab,
+            courseCode: 'PH 232P',
+            courseName: 'PHYSICS LAB',
+            facultyName: 'Dr. Midhunlal P V & Dr. Aparna S',
+          ),
+          TimetableSlot(
+            id: 'slot-tue-1-e2',
+            roomId: roomId,
+            dayOfWeek: 2,
+            startPeriod: 1,
+            periodSpan: 2,
+            batch: 'E2',
+            slotKind: TimetableSlotKind.lab,
+            courseCode: 'EE 233P',
+            courseName: 'BASICS ELECTRICAL ENGINEERING LAB',
+            facultyName: 'Mr Haneesh K M + Dr Venkatswamy',
+          ),
+          TimetableSlot(
+            id: 'slot-tue-5',
+            roomId: roomId,
+            dayOfWeek: 2,
+            startPeriod: 5,
+            courseCode: 'MA 231',
+            courseName: 'MATHEMATICS - II',
+            facultyName: 'Dr. Manjunatha S',
+          ),
+          TimetableSlot(
+            id: 'slot-wed-1',
+            roomId: roomId,
+            dayOfWeek: 3,
+            startPeriod: 1,
+            courseCode: 'CE 234P',
+            courseName: 'BASICS OF CIVIL',
+            facultyName: 'Dr Beulah M',
+          ),
+          TimetableSlot(
+            id: 'slot-fri-3-e1',
+            roomId: roomId,
+            dayOfWeek: 5,
+            startPeriod: 3,
+            periodSpan: 2,
+            batch: 'E1',
+            slotKind: TimetableSlotKind.lab,
+            courseCode: 'EE 233P',
+            courseName: 'BASICS ELECTRICAL LAB',
+            facultyName: 'Dr. Tanujit Biswas & Dr. Aparna S',
+          ),
+          TimetableSlot(
+            id: 'slot-fri-3-e2',
+            roomId: roomId,
+            dayOfWeek: 5,
+            startPeriod: 3,
+            periodSpan: 2,
+            batch: 'E2',
+            slotKind: TimetableSlotKind.lab,
+            courseCode: 'PH 232P',
+            courseName: 'PHYSICS LAB',
+            facultyName: 'Dr Varaprasad + Dr Anusree',
+          ),
+        ];
+
     test('handles Mon-Sat schedule, 2-hour labs, Lunch Break, and E1/E2 split batches', () {
-      const roomId = 'room-1btphy-e';
-      final meta = TimetablePresets.christ1BtphyEMeta(roomId);
-      final slots = TimetablePresets.christ1BtphyESlots(roomId);
+      const roomId = 'room-sec-e';
+      final meta = buildTestMeta(roomId);
+      final slots = buildTestSlots(roomId);
 
       // Tuesday Period 1-2 split labs: E1 -> Physics Lab, E2 -> Basic Electrical Lab
       final tueE1 = TimetableScheduleHelper.slotsForDay(
@@ -1384,10 +1495,10 @@ void main() {
         offlineAssetService: OfflineAssetService(),
         connectivityService: ConnectivityService(autoStart: false),
       );
-      const roomId = 'room-1btphy-e';
+      const roomId = 'room-sec-e';
       ctrl.debugSetTimetableForTest(
-        TimetablePresets.christ1BtphyEMeta(roomId),
-        TimetablePresets.christ1BtphyESlots(roomId),
+        buildTestMeta(roomId),
+        buildTestSlots(roomId),
         preferredBatch: 'E1',
       );
 
@@ -1431,6 +1542,122 @@ void main() {
       );
       expect(find.text('MATHEMATICS - II'), findsOneWidget);
 
+      expect(tester.takeException(), isNull);
+      ctrl.dispose();
+    });
+
+    test('Production multi-room hierarchy, section batches, dynamic periods & 5-day schedules work accurately', () {
+      final roomE = ClassRoom.fromJson({
+        'id': 'r-christ-e',
+        'room_name': '1BTPHY E',
+        'semester_badge': '2026-27 EVEN SEM',
+        'secret_code': 'PHY-E',
+        'university': 'Christ University',
+        'department': 'Sciences & Humanities',
+        'section': 'e',
+      });
+      expect(roomE.defaultBatchesFromSection, ['E1', 'E2']);
+      expect(
+        roomE.institutionLine,
+        'Christ University • Sciences & Humanities • Section E',
+      );
+
+      final metaA = RoomTimetableMeta(
+        roomId: 'r-other-college',
+        batches: const ['A1', 'A2'],
+        workingDays: const [1, 2, 3, 4, 5], // Mon-Fri only
+      )
+          .withUpdatedPeriodTiming(1, startTime: '08:00', endTime: '08:50')
+          .withAddedPeriod(startTime: '15:40', endTime: '16:30');
+
+      expect(metaA.teachingPeriods.length, 7);
+      expect(metaA.periodByNumber(1)?.startTime, '08:00');
+      expect(metaA.periodByNumber(7)?.endTime, '16:30');
+
+      // On Friday after classes, next class skips Saturday when workingDays is Mon-Fri!
+      final friEvening = DateTime(2026, 12, 11, 18, 0); // Friday 6 PM
+      final monSlot = TimetableSlot(
+        id: 'mon-p1',
+        roomId: 'r-other-college',
+        dayOfWeek: 1,
+        startPeriod: 1,
+        courseCode: 'CS101',
+        courseName: 'Algorithms',
+      );
+      final satSlot = TimetableSlot(
+        id: 'sat-p1',
+        roomId: 'r-other-college',
+        dayOfWeek: 6,
+        startPeriod: 1,
+        courseCode: 'SAT999',
+        courseName: 'Weekend Extra',
+      );
+      final live = TimetableScheduleHelper.resolveLiveStatus(
+        now: friEvening,
+        meta: metaA,
+        slots: [monSlot, satSlot],
+      );
+      expect(live.nextSlot?.courseCode, 'CS101');
+      expect(live.nextSlotDayOfWeek, 1);
+
+      // Per-room isolation in AppController
+      final reliability = DeviceReliabilityService();
+      final ctrl = AppController(
+        academicService: AcademicService(),
+        cacheService: CacheService(reliability: reliability),
+        attendanceCacheService: AttendanceCacheService(reliability: reliability),
+        reliabilityService: reliability,
+        apkUpdaterService: ApkUpdaterService(),
+        notificationService: NotificationService(reliability: reliability),
+        offlineAssetService: OfflineAssetService(),
+        connectivityService: ConnectivityService(autoStart: false),
+      );
+      ctrl.debugSetTimetableForTest(
+        buildTestMeta('r-1'),
+        buildTestSlots('r-1'),
+      );
+      ctrl.debugSetTimetableForTest(metaA, [monSlot]);
+
+      expect(ctrl.timetableSlotsForRoom('r-1').length, greaterThan(5));
+      expect(ctrl.timetableSlotsForRoom('r-other-college').length, 1);
+      expect(ctrl.timetableMetaForRoom('r-1')?.batches, ['E1', 'E2']);
+      expect(
+        ctrl.timetableMetaForRoom('r-other-college')?.teachingPeriods.length,
+        7,
+      );
+      ctrl.dispose();
+    });
+
+    testWidgets('Admin Rooms tab exposes University, Department, and Section fields cleanly', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final reliability = DeviceReliabilityService();
+      final ctrl = AppController(
+        academicService: AcademicService(),
+        cacheService: CacheService(reliability: reliability),
+        attendanceCacheService: AttendanceCacheService(reliability: reliability),
+        reliabilityService: reliability,
+        apkUpdaterService: ApkUpdaterService(),
+        notificationService: NotificationService(reliability: reliability),
+        offlineAssetService: OfflineAssetService(),
+        connectivityService: ConnectivityService(autoStart: false),
+      );
+      ctrl.debugSetRoleForTest(UserRole.admin);
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider<AppController>.value(
+          value: ctrl,
+          child: const MaterialApp(home: AdminScreen()),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 250));
+
+      expect(find.text('University / College'), findsOneWidget);
+      expect(find.text('Department'), findsOneWidget);
+      expect(find.text('Section'), findsOneWidget);
       expect(tester.takeException(), isNull);
       ctrl.dispose();
     });

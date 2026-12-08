@@ -32,7 +32,6 @@ class TimetableScreen extends StatefulWidget {
 class _TimetableScreenState extends State<TimetableScreen> {
   _TimetableViewMode _mode = _TimetableViewMode.day;
   late int _selectedDay; // 1=MON .. 6=SAT
-  bool _loadingPreset = false;
 
   @override
   void initState() {
@@ -43,24 +42,6 @@ class _TimetableScreenState extends State<TimetableScreen> {
       if (!mounted) return;
       context.read<AppController>().refreshCachedAttendanceSnapshot();
     });
-  }
-
-  Future<void> _loadStarterPreset(AppController app) async {
-    final targetRoom = app.profile.roomId ??
-        (app.rooms.isNotEmpty ? app.rooms.first.id : null);
-    if (targetRoom == null || targetRoom.isEmpty) {
-      app.showToast('Join or create a Class Room first.', isSuccess: false);
-      return;
-    }
-    setState(() => _loadingPreset = true);
-    final err = await app.loadChristPresetIntoRoom(targetRoom);
-    if (!mounted) return;
-    setState(() => _loadingPreset = false);
-    if (err != null) {
-      app.showToast(err, isSuccess: false);
-    } else {
-      app.showToast('Loaded 1BTPHY E (Even Sem) timetable preset');
-    }
   }
 
   void _openOfficialImage(BuildContext context, AppController app, String url) {
@@ -446,7 +427,7 @@ class _TimetableScreenState extends State<TimetableScreen> {
               const SizedBox(height: 6),
               Text(
                 app.canPublish
-                    ? 'Add your room’s Mon–Sat periods, split lab batches (E1 / E2), and faculty details—or load the sample CHRIST 1BTPHY E schedule to test right away.'
+                    ? 'Add your room’s working-day periods, split lab batches, and faculty details in Timetable Studio.'
                     : 'Your CR or Faculty hasn’t published the room’s weekly timetable yet.',
                 textAlign: TextAlign.center,
                 style: app.fontStyle(fontSize: 13, color: tokens.inkSecondary),
@@ -454,8 +435,7 @@ class _TimetableScreenState extends State<TimetableScreen> {
               if (app.canPublish) ...[
                 const SizedBox(height: 16),
                 FilledButton.icon(
-                  onPressed:
-                      _loadingPreset ? null : () => _loadStarterPreset(app),
+                  onPressed: () => context.push('/admin'),
                   style: FilledButton.styleFrom(
                     backgroundColor: tokens.accent,
                     foregroundColor: tokens.accentInk,
@@ -467,34 +447,12 @@ class _TimetableScreenState extends State<TimetableScreen> {
                       borderRadius: BorderRadius.circular(14),
                     ),
                   ),
-                  icon: _loadingPreset
-                      ? SizedBox(
-                          width: 15,
-                          height: 15,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: tokens.accentInk,
-                          ),
-                        )
-                      : const Icon(LucideIcons.sparkles, size: 16),
+                  icon: const Icon(LucideIcons.calendarPlus, size: 16),
                   label: Text(
-                    _loadingPreset
-                        ? 'Loading...'
-                        : 'Load Sample (1BTPHY E • Even Sem)',
+                    'Open Timetable Studio',
                     style: app.fontStyle(
                       fontWeight: FontWeight.w700,
                       color: tokens.accentInk,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                OutlinedButton(
-                  onPressed: () => context.push('/admin'),
-                  child: Text(
-                    'Open Timetable Studio',
-                    style: app.fontStyle(
-                      fontWeight: FontWeight.w600,
-                      color: tokens.inkPrimary,
                     ),
                   ),
                 ),
@@ -514,6 +472,10 @@ class _TimetableScreenState extends State<TimetableScreen> {
     AttendanceSnapshot? attSnap,
   ) {
     final now = DateTime.now();
+    final workingDays = meta.normalizedWorkingDays;
+    if (!workingDays.contains(_selectedDay)) {
+      _selectedDay = workingDays.first;
+    }
     final daySlots = TimetableScheduleHelper.slotsForDay(
       allSlots,
       dayOfWeek: _selectedDay,
@@ -534,17 +496,19 @@ class _TimetableScreenState extends State<TimetableScreen> {
 
     return Column(
       children: [
-        // Mon–Sat Selector
+        // Dynamic Working Days Selector (e.g. Mon-Fri or Mon-Sat)
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Row(
-            children: List.generate(6, (idx) {
-              final day = idx + 1;
+            children: workingDays.map((day) {
+              final idx = day - 1;
               final active = _selectedDay == day;
               final isToday = now.weekday == day;
               return Expanded(
                 child: Padding(
-                  padding: EdgeInsets.only(right: idx == 5 ? 0 : 6),
+                  padding: EdgeInsets.only(
+                    right: day == workingDays.last ? 0 : 6,
+                  ),
                   child: GestureDetector(
                     onTap: () => setState(() => _selectedDay = day),
                     child: AnimatedContainer(
@@ -589,7 +553,7 @@ class _TimetableScreenState extends State<TimetableScreen> {
                   ),
                 ),
               );
-            }),
+            }).toList(),
           ),
         ),
         const SizedBox(height: 10),
@@ -1063,7 +1027,7 @@ class _TimetableScreenState extends State<TimetableScreen> {
                   ),
                 ],
               ),
-              for (var day = 1; day <= 6; day++)
+              for (final day in meta.normalizedWorkingDays)
                 TableRow(
                   children: [
                     Container(

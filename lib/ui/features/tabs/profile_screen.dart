@@ -238,6 +238,26 @@ class ProfileScreen extends StatelessWidget {
                                     color: tokens.inkSecondary,
                                   ),
                                 ),
+                                if (profile.roomId != null)
+                                  ...() {
+                                    final matchedRoom = app.rooms
+                                        .where((r) => r.id == profile.roomId)
+                                        .firstOrNull;
+                                    if (matchedRoom == null ||
+                                        matchedRoom.institutionLine.isEmpty) {
+                                      return const <Widget>[];
+                                    }
+                                    return [
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        matchedRoom.institutionLine,
+                                        style: app.fontStyle(
+                                          fontSize: 11,
+                                          color: tokens.inkMuted,
+                                        ),
+                                      ),
+                                    ];
+                                  }(),
                               ],
                             ),
                           ),

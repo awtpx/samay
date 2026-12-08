@@ -89,6 +89,8 @@ class CachedAppSnapshot {
     this.dmConversations = const [],
     this.timetableMeta,
     this.timetableSlots = const [],
+    this.timetableMetaByRoom = const {},
+    this.timetableSlotsByRoom = const {},
     this.latestPatchUpdate,
     required this.savedAt,
   });
@@ -107,6 +109,8 @@ class CachedAppSnapshot {
   final List<DmConversation> dmConversations;
   final RoomTimetableMeta? timetableMeta;
   final List<TimetableSlot> timetableSlots;
+  final Map<String, RoomTimetableMeta> timetableMetaByRoom;
+  final Map<String, List<TimetableSlot>> timetableSlotsByRoom;
   final AppPatchUpdate? latestPatchUpdate;
   final int savedAt;
 
@@ -172,6 +176,10 @@ class CachedAppSnapshot {
           .whereType<Map<dynamic, dynamic>>()
           .map((e) => TimetableSlot.fromJson(Map<String, dynamic>.from(e)))
           .toList(),
+      timetableMetaByRoom: _parseTimetableMetaByRoom(json['timetableMetaByRoom']),
+      timetableSlotsByRoom: _parseTimetableSlotsByRoom(
+        json['timetableSlotsByRoom'],
+      ),
       latestPatchUpdate: json['latestPatchUpdate'] is Map<dynamic, dynamic>
           ? AppPatchUpdate.fromJson(
               Map<String, dynamic>.from(
@@ -181,6 +189,35 @@ class CachedAppSnapshot {
           : null,
       savedAt: (json['savedAt'] as num?)?.toInt() ?? 0,
     );
+  }
+
+  static Map<String, RoomTimetableMeta> _parseTimetableMetaByRoom(dynamic raw) {
+    if (raw is! Map) return const {};
+    final out = <String, RoomTimetableMeta>{};
+    for (final entry in raw.entries) {
+      if (entry.value is Map) {
+        out[entry.key.toString()] = RoomTimetableMeta.fromJson(
+          Map<String, dynamic>.from(entry.value as Map),
+        );
+      }
+    }
+    return out;
+  }
+
+  static Map<String, List<TimetableSlot>> _parseTimetableSlotsByRoom(
+    dynamic raw,
+  ) {
+    if (raw is! Map) return const {};
+    final out = <String, List<TimetableSlot>>{};
+    for (final entry in raw.entries) {
+      if (entry.value is List) {
+        out[entry.key.toString()] = (entry.value as List)
+            .whereType<Map<dynamic, dynamic>>()
+            .map((e) => TimetableSlot.fromJson(Map<String, dynamic>.from(e)))
+            .toList();
+      }
+    }
+    return out;
   }
 
   Map<String, dynamic> toJson() => {
@@ -199,6 +236,15 @@ class CachedAppSnapshot {
     if (timetableMeta != null) 'timetableMeta': timetableMeta!.toJson(),
     if (timetableSlots.isNotEmpty)
       'timetableSlots': timetableSlots.map((e) => e.toJson()).toList(),
+    if (timetableMetaByRoom.isNotEmpty)
+      'timetableMetaByRoom': {
+        for (final e in timetableMetaByRoom.entries) e.key: e.value.toJson(),
+      },
+    if (timetableSlotsByRoom.isNotEmpty)
+      'timetableSlotsByRoom': {
+        for (final e in timetableSlotsByRoom.entries)
+          e.key: e.value.map((s) => s.toJson()).toList(),
+      },
     if (latestPatchUpdate != null)
       'latestPatchUpdate': latestPatchUpdate!.toJson(),
     'savedAt': savedAt,

@@ -150,14 +150,26 @@ class AcademicService {
   }
 
   Future<UserProfileRecord?> fetchUserProfile(String userId) async {
-    final row = await _client
-        .from('profiles')
-        .select('*, class_rooms(room_name, semester_badge, secret_code)')
-        .eq('id', userId)
-        .maybeSingle();
+    dynamic row;
+    try {
+      row = await _client
+          .from('profiles')
+          .select(
+            '*, class_rooms(room_name, semester_badge, secret_code, university, department, section)',
+          )
+          .eq('id', userId)
+          .maybeSingle();
+    } catch (err) {
+      if (!isSchemaMissingError(err)) rethrow;
+      row = await _client
+          .from('profiles')
+          .select('*, class_rooms(room_name, semester_badge, secret_code)')
+          .eq('id', userId)
+          .maybeSingle();
+    }
     if (row == null) return null;
 
-    final map = Map<String, dynamic>.from(row);
+    final map = Map<String, dynamic>.from(row as Map);
     final joinedRoom = map['class_rooms'];
     if (joinedRoom is Map<dynamic, dynamic>) {
       map['room_name'] ??= joinedRoom['room_name'];
@@ -190,37 +202,93 @@ class AcademicService {
     required String semesterBadge,
     required String secretCode,
     required String createdBy,
+    String university = '',
+    String department = '',
+    String section = '',
   }) async {
-    final row = await _client
-        .from('class_rooms')
-        .insert({
-          'room_name': roomName.trim(),
-          'semester_badge': semesterBadge.trim(),
-          'secret_code': secretCode.trim().toUpperCase(),
-          'created_by': createdBy,
-        })
-        .select()
-        .single();
-    return ClassRoom.fromJson(Map<String, dynamic>.from(row));
+    final fullPayload = {
+      'room_name': roomName.trim(),
+      'semester_badge': semesterBadge.trim(),
+      'secret_code': secretCode.trim().toUpperCase(),
+      'created_by': createdBy,
+      'university': university.trim(),
+      'department': department.trim(),
+      'section': section.trim().toUpperCase(),
+    };
+    try {
+      final row = await _client
+          .from('class_rooms')
+          .insert(fullPayload)
+          .select()
+          .single();
+      return ClassRoom.fromJson(Map<String, dynamic>.from(row));
+    } catch (err) {
+      if (!isSchemaMissingError(err)) rethrow;
+      final fallback = Map<String, dynamic>.from(fullPayload)
+        ..remove('university')
+        ..remove('department')
+        ..remove('section');
+      final row = await _client
+          .from('class_rooms')
+          .insert(fallback)
+          .select()
+          .single();
+      return ClassRoom.fromJson(Map<String, dynamic>.from(row));
+    }
   }
 
   Future<ClassRoom> updateRoomCode(
     String roomId,
     String nextSecretCode, [
     String? nextRoomName,
-  ]) async {
+  ]) =>
+      updateRoomDetails(
+        roomId: roomId,
+        secretCode: nextSecretCode,
+        roomName: nextRoomName,
+      );
+
+  Future<ClassRoom> updateRoomDetails({
+    required String roomId,
+    required String secretCode,
+    String? roomName,
+    String? semesterBadge,
+    String? university,
+    String? department,
+    String? section,
+  }) async {
     final patch = <String, dynamic>{
-      'secret_code': nextSecretCode.trim().toUpperCase(),
-      if (nextRoomName != null && nextRoomName.trim().isNotEmpty)
-        'room_name': nextRoomName.trim(),
+      'secret_code': secretCode.trim().toUpperCase(),
+      if (roomName != null && roomName.trim().isNotEmpty)
+        'room_name': roomName.trim(),
+      if (semesterBadge != null && semesterBadge.trim().isNotEmpty)
+        'semester_badge': semesterBadge.trim(),
+      if (university != null) 'university': university.trim(),
+      if (department != null) 'department': department.trim(),
+      if (section != null) 'section': section.trim().toUpperCase(),
     };
-    final row = await _client
-        .from('class_rooms')
-        .update(patch)
-        .eq('id', roomId)
-        .select()
-        .single();
-    return ClassRoom.fromJson(Map<String, dynamic>.from(row));
+    try {
+      final row = await _client
+          .from('class_rooms')
+          .update(patch)
+          .eq('id', roomId)
+          .select()
+          .single();
+      return ClassRoom.fromJson(Map<String, dynamic>.from(row));
+    } catch (err) {
+      if (!isSchemaMissingError(err)) rethrow;
+      final fallback = Map<String, dynamic>.from(patch)
+        ..remove('university')
+        ..remove('department')
+        ..remove('section');
+      final row = await _client
+          .from('class_rooms')
+          .update(fallback)
+          .eq('id', roomId)
+          .select()
+          .single();
+      return ClassRoom.fromJson(Map<String, dynamic>.from(row));
+    }
   }
 
   Future<void> deleteRoom(String roomId) async {
@@ -1261,12 +1329,23 @@ class AcademicService {
     if (updatedBy != null && updatedBy.isNotEmpty) {
       payload['updated_by'] = updatedBy;
     }
-    final row = await _client
-        .from('room_timetables')
-        .upsert(payload, onConflict: 'room_id')
-        .select()
-        .single();
-    return RoomTimetableMeta.fromJson(Map<String, dynamic>.from(row));
+    try {
+      final row = await _client
+          .from('room_timetables')
+          .upsert(payload, onConflict: 'room_id')
+          .select()
+          .single();
+      return RoomTimetableMeta.fromJson(Map<String, dynamic>.from(row));
+    } catch (err) {
+      if (!isSchemaMissingError(err)) rethrow;
+      final fallback = Map<String, dynamic>.from(payload)..remove('working_days');
+      final row = await _client
+          .from('room_timetables')
+          .upsert(fallback, onConflict: 'room_id')
+          .select()
+          .single();
+      return RoomTimetableMeta.fromJson(Map<String, dynamic>.from(row));
+    }
   }
 
   Future<TimetableSlot> upsertTimetableSlot(TimetableSlot slot) async {

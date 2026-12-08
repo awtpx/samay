@@ -1,3 +1,4 @@
+import 'academic_models.dart';
 import 'attendance_models.dart';
 
 enum TimetableSlotKind {
@@ -63,6 +64,13 @@ class TimetablePeriodDef {
 
   String get formattedRange =>
       '${format12Hour(startTime)} – ${format12Hour(endTime)}';
+
+  static String minutesToHhMm(int totalMinutes) {
+    final wrapped = ((totalMinutes % 1440) + 1440) % 1440;
+    final h = (wrapped ~/ 60).toString().padLeft(2, '0');
+    final m = (wrapped % 60).toString().padLeft(2, '0');
+    return '$h:$m';
+  }
 
   factory TimetablePeriodDef.fromJson(Map<String, dynamic> json) =>
       TimetablePeriodDef(
@@ -164,10 +172,11 @@ class RoomTimetableMeta {
   const RoomTimetableMeta({
     required this.roomId,
     this.semesterLabel = '2026-27 (EVEN SEM)',
-    this.departmentName = 'Department of Sciences and Humanities',
+    this.departmentName = '',
     this.classTeacher = '',
     this.defaultRoomNo = '',
     this.batches = const ['E1', 'E2'],
+    this.workingDays = const [1, 2, 3, 4, 5, 6],
     this.periodDefinitions = TimetablePeriodDef.christDefaults,
     this.sourceImageUrl,
     this.updatedAt,
@@ -179,15 +188,153 @@ class RoomTimetableMeta {
   final String classTeacher;
   final String defaultRoomNo;
   final List<String> batches;
+  final List<int> workingDays;
   final List<TimetablePeriodDef> periodDefinitions;
   final String? sourceImageUrl;
   final String? updatedAt;
 
+  factory RoomTimetableMeta.forRoom(ClassRoom room) => RoomTimetableMeta(
+        roomId: room.id,
+        semesterLabel: room.semesterBadge.isNotEmpty
+            ? room.semesterBadge
+            : '2026-27 (EVEN SEM)',
+        departmentName: room.institutionLine.isNotEmpty
+            ? room.institutionLine
+            : room.roomName,
+        batches: room.defaultBatchesFromSection,
+      );
+
+  List<int> get normalizedWorkingDays {
+    final clean = workingDays.where((d) => d >= 1 && d <= 6).toSet().toList()
+      ..sort();
+    return clean.isEmpty ? const [1, 2, 3, 4, 5, 6] : clean;
+  }
+
   List<TimetablePeriodDef> get orderedEntries =>
-      [...periodDefinitions]..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+      [...periodDefinitions]..sort((a, b) {
+        final cmp = a.sortOrder.compareTo(b.sortOrder);
+        if (cmp != 0) return cmp;
+        return a.startMinutes.compareTo(b.startMinutes);
+      });
 
   List<TimetablePeriodDef> get teachingPeriods =>
       orderedEntries.where((p) => !p.isBreak && p.periodNumber > 0).toList();
+
+  int get nextPeriodNumber {
+    var maxP = 0;
+    for (final p in teachingPeriods) {
+      if (p.periodNumber > maxP) maxP = p.periodNumber;
+    }
+    return (maxP + 1).clamp(1, 16);
+  }
+
+  static List<TimetablePeriodDef> rebuildSortedEntries(
+    List<TimetablePeriodDef> raw,
+  ) {
+    final sorted = [...raw]
+      ..sort((a, b) {
+        final cmp = a.startMinutes.compareTo(b.startMinutes);
+        if (cmp != 0) return cmp;
+        if (a.isBreak != b.isBreak) return a.isBreak ? -1 : 1;
+        return a.periodNumber.compareTo(b.periodNumber);
+      });
+    return [
+      for (var i = 0; i < sorted.length; i++)
+        sorted[i].copyWith(sortOrder: i + 1),
+    ];
+  }
+
+  RoomTimetableMeta withUpdatedPeriodTiming(
+    int periodNumber, {
+    required String startTime,
+    required String endTime,
+    String? label,
+  }) {
+    final exists = teachingPeriods.any((p) => p.periodNumber == periodNumber);
+    final updated = exists
+        ? periodDefinitions
+            .map(
+              (p) => (!p.isBreak && p.periodNumber == periodNumber)
+                  ? p.copyWith(
+                      startTime: startTime,
+                      endTime: endTime,
+                      label: label ?? p.label,
+                    )
+                  : p,
+            )
+            .toList()
+        : [
+            ...periodDefinitions,
+            TimetablePeriodDef(
+              periodNumber: periodNumber,
+              label: label ?? 'Period $periodNumber',
+              startTime: startTime,
+              endTime: endTime,
+              sortOrder: periodDefinitions.length + 1,
+            ),
+          ];
+    return copyWith(periodDefinitions: rebuildSortedEntries(updated));
+  }
+
+  RoomTimetableMeta withAddedPeriod({
+    String? startTime,
+    String? endTime,
+    String? label,
+  }) {
+    final nextNum = nextPeriodNumber;
+    final lastTeaching =
+        teachingPeriods.isNotEmpty ? teachingPeriods.last : null;
+    final startMin = lastTeaching?.endMinutes ?? 540;
+    final computedStart = startTime ?? TimetablePeriodDef.minutesToHhMm(startMin);
+    final computedEnd =
+        endTime ?? TimetablePeriodDef.minutesToHhMm(startMin + 55);
+    final nextList = [
+      ...periodDefinitions,
+      TimetablePeriodDef(
+        periodNumber: nextNum,
+        label: (label != null && label.trim().isNotEmpty)
+            ? label.trim()
+            : 'Period $nextNum',
+        startTime: computedStart,
+        endTime: computedEnd,
+        sortOrder: periodDefinitions.length + 1,
+      ),
+    ];
+    return copyWith(periodDefinitions: rebuildSortedEntries(nextList));
+  }
+
+  RoomTimetableMeta withAddedBreak({
+    required String label,
+    required String startTime,
+    required String endTime,
+  }) {
+    final nextList = [
+      ...periodDefinitions,
+      TimetablePeriodDef(
+        periodNumber: 0,
+        label: label.trim().isEmpty ? 'Break' : label.trim(),
+        startTime: startTime,
+        endTime: endTime,
+        isBreak: true,
+        sortOrder: periodDefinitions.length + 1,
+      ),
+    ];
+    return copyWith(periodDefinitions: rebuildSortedEntries(nextList));
+  }
+
+  RoomTimetableMeta withoutEntry(TimetablePeriodDef target) {
+    final remaining = periodDefinitions.where((p) {
+      if (target.isBreak) {
+        return !(p.isBreak &&
+            p.sortOrder == target.sortOrder &&
+            p.label == target.label);
+      }
+      return p.isBreak || p.periodNumber != target.periodNumber;
+    }).toList();
+    if (remaining.where((p) => !p.isBreak).isEmpty) return this;
+    // Re-number teaching periods cleanly? Keep explicit periodNumbers intact so slots don't shift unexpectedly.
+    return copyWith(periodDefinitions: rebuildSortedEntries(remaining));
+  }
 
   TimetablePeriodDef? periodByNumber(int num) {
     for (final p in periodDefinitions) {
@@ -203,6 +350,17 @@ class RoomTimetableMeta {
       for (final b in batchesRaw) {
         final clean = b.toString().trim();
         if (clean.isNotEmpty) batches.add(clean);
+      }
+    }
+
+    final daysRaw = json['working_days'] ?? json['workingDays'];
+    final days = <int>[];
+    if (daysRaw is List) {
+      for (final d in daysRaw) {
+        final numVal = (d as num?)?.toInt() ?? int.tryParse(d.toString());
+        if (numVal != null && numVal >= 1 && numVal <= 6) {
+          days.add(numVal);
+        }
       }
     }
 
@@ -233,6 +391,7 @@ class RoomTimetableMeta {
           json['defaultRoomNo']?.toString() ??
           '',
       batches: batches.isEmpty ? const ['E1', 'E2'] : batches,
+      workingDays: days.isEmpty ? const [1, 2, 3, 4, 5, 6] : (days..sort()),
       periodDefinitions:
           defs.isEmpty ? TimetablePeriodDef.christDefaults : defs,
       sourceImageUrl: json['source_image_url']?.toString() ??
@@ -249,6 +408,7 @@ class RoomTimetableMeta {
         'class_teacher': classTeacher,
         'default_room_no': defaultRoomNo,
         'batches': batches,
+        'working_days': normalizedWorkingDays,
         'period_definitions': periodDefinitions.map((p) => p.toJson()).toList(),
         if (sourceImageUrl != null && sourceImageUrl!.isNotEmpty)
           'source_image_url': sourceImageUrl,
@@ -262,6 +422,7 @@ class RoomTimetableMeta {
     String? classTeacher,
     String? defaultRoomNo,
     List<String>? batches,
+    List<int>? workingDays,
     List<TimetablePeriodDef>? periodDefinitions,
     String? sourceImageUrl,
     String? updatedAt,
@@ -273,6 +434,7 @@ class RoomTimetableMeta {
         classTeacher: classTeacher ?? this.classTeacher,
         defaultRoomNo: defaultRoomNo ?? this.defaultRoomNo,
         batches: batches ?? this.batches,
+        workingDays: workingDays ?? this.workingDays,
         periodDefinitions: periodDefinitions ?? this.periodDefinitions,
         sourceImageUrl: sourceImageUrl ?? this.sourceImageUrl,
         updatedAt: updatedAt ?? this.updatedAt,
@@ -343,7 +505,7 @@ class TimetableSlot {
         periodSpan: ((json['period_span'] as num?)?.toInt() ??
                 (json['periodSpan'] as num?)?.toInt() ??
                 1)
-            .clamp(1, 4),
+            .clamp(1, 8),
         batch: (json['batch']?.toString().trim().isNotEmpty ?? false)
             ? json['batch'].toString().trim()
             : 'ALL',
@@ -564,7 +726,8 @@ class TimetableScheduleHelper {
     int? minsUntil;
     double progress = 0;
 
-    if (weekday >= 1 && weekday <= 6) {
+    final allowedDays = meta.normalizedWorkingDays;
+    if (allowedDays.contains(weekday)) {
       for (final p in meta.orderedEntries) {
         if (p.isBreak &&
             nowMinutes >= p.startMinutes &&
@@ -611,7 +774,7 @@ class TimetableScheduleHelper {
     // Look ahead up to 7 days for next scheduled class
     for (var offset = 1; offset <= 7; offset++) {
       final candidateWeekday = ((weekday - 1 + offset) % 7) + 1;
-      if (candidateWeekday == 7) continue;
+      if (!allowedDays.contains(candidateWeekday)) continue;
       final daySlots = slotsForDay(
         slots,
         dayOfWeek: candidateWeekday,
@@ -685,324 +848,4 @@ class TimetableScheduleHelper {
     result.sort((a, b) => a.courseCode.compareTo(b.courseCode));
     return result;
   }
-}
-
-/// Real-world starter timetable preset modeled after CHRIST (Deemed to be University)
-/// School of Engineering & Technology — CLASS: 1BTPHY E (2026-27 EVEN SEM).
-class TimetablePresets {
-  TimetablePresets._();
-
-  static RoomTimetableMeta christ1BtphyEMeta(String roomId) =>
-      RoomTimetableMeta(
-        roomId: roomId,
-        semesterLabel: '2026-27 (EVEN SEM)',
-        departmentName: 'Department of Sciences and Humanities',
-        classTeacher: 'Dr. Tanujit Biswas',
-        defaultRoomNo: 'Block II • 1BTPHY E',
-        batches: const ['E1', 'E2'],
-        periodDefinitions: TimetablePeriodDef.christDefaults,
-      );
-
-  static List<TimetableSlot> christ1BtphyESlots(String roomId) => [
-        // MONDAY
-        TimetableSlot(
-          id: 'seed-mon-1',
-          roomId: roomId,
-          dayOfWeek: 1,
-          startPeriod: 1,
-          periodSpan: 2,
-          batch: 'ALL',
-          slotKind: TimetableSlotKind.lab,
-          courseCode: 'EG 235',
-          courseName: 'ENGINEERING GRAPHICS LAB',
-          facultyName: 'Dr Ramesha K & Dr Sajna Parimita Panigrahi',
-          notes: 'Batch E1 & E2',
-        ),
-        TimetableSlot(
-          id: 'seed-mon-3',
-          roomId: roomId,
-          dayOfWeek: 1,
-          startPeriod: 3,
-          courseCode: 'PH 232P',
-          courseName: 'PHYSICS',
-          facultyName: 'Dr. Tanujit Biswas',
-        ),
-        TimetableSlot(
-          id: 'seed-mon-4',
-          roomId: roomId,
-          dayOfWeek: 1,
-          startPeriod: 4,
-          courseCode: 'EE 233P',
-          courseName: 'BASIC ELECTRICAL',
-          facultyName: 'Dr. Manikandan',
-        ),
-        TimetableSlot(
-          id: 'seed-mon-5',
-          roomId: roomId,
-          dayOfWeek: 1,
-          startPeriod: 5,
-          periodSpan: 2,
-          slotKind: TimetableSlotKind.activity,
-          courseCode: 'TRN',
-          courseName: 'Placement Training',
-        ),
-
-        // TUESDAY (Split Labs E1 & E2 on Period 1–2)
-        TimetableSlot(
-          id: 'seed-tue-1-e1',
-          roomId: roomId,
-          dayOfWeek: 2,
-          startPeriod: 1,
-          periodSpan: 2,
-          batch: 'E1',
-          slotKind: TimetableSlotKind.lab,
-          courseCode: 'PH 232P',
-          courseName: 'PHYSICS LAB',
-          facultyName: 'Dr. Midhunlal P V & Dr. Aparna S',
-        ),
-        TimetableSlot(
-          id: 'seed-tue-1-e2',
-          roomId: roomId,
-          dayOfWeek: 2,
-          startPeriod: 1,
-          periodSpan: 2,
-          batch: 'E2',
-          slotKind: TimetableSlotKind.lab,
-          courseCode: 'EE 233P',
-          courseName: 'BASICS ELECTRICAL ENGINEERING LAB',
-          facultyName: 'Mr Haneesh K M + Dr Venkatswamy',
-        ),
-        TimetableSlot(
-          id: 'seed-tue-3',
-          roomId: roomId,
-          dayOfWeek: 2,
-          startPeriod: 3,
-          courseCode: 'HOL 211',
-          courseName: 'HOLISTIC EDUCATION',
-        ),
-        TimetableSlot(
-          id: 'seed-tue-4',
-          roomId: roomId,
-          dayOfWeek: 2,
-          startPeriod: 4,
-          slotKind: TimetableSlotKind.activity,
-          courseCode: 'MTG',
-          courseName: 'MEETING',
-        ),
-        TimetableSlot(
-          id: 'seed-tue-5',
-          roomId: roomId,
-          dayOfWeek: 2,
-          startPeriod: 5,
-          courseCode: 'MA 231',
-          courseName: 'MATHEMATICS - II',
-          facultyName: 'Dr. Manjunatha S',
-        ),
-        TimetableSlot(
-          id: 'seed-tue-6',
-          roomId: roomId,
-          dayOfWeek: 2,
-          startPeriod: 6,
-          courseCode: 'CE 234P',
-          courseName: 'BASICS OF CIVIL ENGG & ENGG MECHANICS',
-          facultyName: 'Dr Beulah M',
-        ),
-
-        // WEDNESDAY
-        TimetableSlot(
-          id: 'seed-wed-1',
-          roomId: roomId,
-          dayOfWeek: 3,
-          startPeriod: 1,
-          courseCode: 'CE 234P',
-          courseName: 'BASICS OF CIVIL',
-          facultyName: 'Dr Beulah M',
-        ),
-        TimetableSlot(
-          id: 'seed-wed-2',
-          roomId: roomId,
-          dayOfWeek: 3,
-          startPeriod: 2,
-          courseCode: 'CSE 234P',
-          courseName: 'PYTHON PROGRAMMING',
-        ),
-        TimetableSlot(
-          id: 'seed-wed-3',
-          roomId: roomId,
-          dayOfWeek: 3,
-          startPeriod: 3,
-          courseCode: 'MA 231',
-          courseName: 'MATHEMATICS - II',
-          facultyName: 'Dr. Manjunatha S',
-        ),
-        TimetableSlot(
-          id: 'seed-wed-4',
-          roomId: roomId,
-          dayOfWeek: 3,
-          startPeriod: 4,
-          courseCode: 'PH 232P',
-          courseName: 'PHYSICS',
-          facultyName: 'Dr. Shilpashree S P',
-        ),
-        TimetableSlot(
-          id: 'seed-wed-5',
-          roomId: roomId,
-          dayOfWeek: 3,
-          startPeriod: 5,
-          periodSpan: 2,
-          slotKind: TimetableSlotKind.lab,
-          courseCode: 'CSE 234P',
-          courseName: 'PYTHON PROGRAMMING LAB',
-          notes: 'Batch E1 & E2',
-        ),
-
-        // THURSDAY
-        TimetableSlot(
-          id: 'seed-thu-1',
-          roomId: roomId,
-          dayOfWeek: 4,
-          startPeriod: 1,
-          courseCode: 'EE 233P',
-          courseName: 'BASIC ELECTRICAL',
-          facultyName: 'Dr. Manikandan',
-        ),
-        TimetableSlot(
-          id: 'seed-thu-2',
-          roomId: roomId,
-          dayOfWeek: 4,
-          startPeriod: 2,
-          courseCode: 'PH 232P',
-          courseName: 'PHYSICS',
-          facultyName: 'Dr. Shilpashree S P',
-        ),
-        TimetableSlot(
-          id: 'seed-thu-3',
-          roomId: roomId,
-          dayOfWeek: 4,
-          startPeriod: 3,
-          courseCode: 'CE 234P',
-          courseName: 'BASICS OF CIVIL',
-          facultyName: 'Dr Beulah M',
-        ),
-        TimetableSlot(
-          id: 'seed-thu-4',
-          roomId: roomId,
-          dayOfWeek: 4,
-          startPeriod: 4,
-          courseCode: 'MA 231',
-          courseName: 'MATHEMATICS - II',
-          facultyName: 'Dr. Manjunatha S',
-        ),
-        TimetableSlot(
-          id: 'seed-thu-5',
-          roomId: roomId,
-          dayOfWeek: 4,
-          startPeriod: 5,
-          courseCode: 'CSE 234P',
-          courseName: 'PYTHON PROGRAMMING',
-        ),
-        TimetableSlot(
-          id: 'seed-thu-6',
-          roomId: roomId,
-          dayOfWeek: 4,
-          startPeriod: 6,
-          courseCode: 'EG 235',
-          courseName: 'ENGINEERING GRAPHICS',
-          facultyName: 'Dr Ramesha K',
-        ),
-
-        // FRIDAY (Split Labs E1 & E2 on Period 3–4)
-        TimetableSlot(
-          id: 'seed-fri-1',
-          roomId: roomId,
-          dayOfWeek: 5,
-          startPeriod: 1,
-          courseCode: 'EE 233P',
-          courseName: 'BASIC ELECTRICAL',
-          facultyName: 'Dr. Manikandan',
-        ),
-        TimetableSlot(
-          id: 'seed-fri-2',
-          roomId: roomId,
-          dayOfWeek: 5,
-          startPeriod: 2,
-          courseCode: 'PH 232P',
-          courseName: 'PHYSICS',
-          facultyName: 'Dr. Tanujit Biswas',
-        ),
-        TimetableSlot(
-          id: 'seed-fri-3-e1',
-          roomId: roomId,
-          dayOfWeek: 5,
-          startPeriod: 3,
-          periodSpan: 2,
-          batch: 'E1',
-          slotKind: TimetableSlotKind.lab,
-          courseCode: 'EE 233P',
-          courseName: 'BASICS ELECTRICAL LAB',
-          facultyName: 'Dr. Tanujit Biswas & Dr. Aparna S',
-        ),
-        TimetableSlot(
-          id: 'seed-fri-3-e2',
-          roomId: roomId,
-          dayOfWeek: 5,
-          startPeriod: 3,
-          periodSpan: 2,
-          batch: 'E2',
-          slotKind: TimetableSlotKind.lab,
-          courseCode: 'PH 232P',
-          courseName: 'PHYSICS LAB',
-          facultyName: 'Dr Varaprasad + Dr Anusree',
-        ),
-        TimetableSlot(
-          id: 'seed-fri-5',
-          roomId: roomId,
-          dayOfWeek: 5,
-          startPeriod: 5,
-          periodSpan: 2,
-          slotKind: TimetableSlotKind.lab,
-          courseCode: 'CE 234P',
-          courseName: 'BASICS OF CIVIL ENGG & ENGINEERING LAB',
-          facultyName: 'Dr Beulah M',
-          notes: 'Batch E1 & E2',
-        ),
-
-        // SATURDAY
-        TimetableSlot(
-          id: 'seed-sat-1',
-          roomId: roomId,
-          dayOfWeek: 6,
-          startPeriod: 1,
-          courseCode: 'CE 234P',
-          courseName: 'BASICS OF CIVIL',
-          facultyName: 'Dr Beulah M',
-        ),
-        TimetableSlot(
-          id: 'seed-sat-2',
-          roomId: roomId,
-          dayOfWeek: 6,
-          startPeriod: 2,
-          courseCode: 'MA 231',
-          courseName: 'MATHEMATICS - II',
-          facultyName: 'Dr. Manjunatha S',
-        ),
-        TimetableSlot(
-          id: 'seed-sat-3',
-          roomId: roomId,
-          dayOfWeek: 6,
-          startPeriod: 3,
-          courseCode: 'EG 235',
-          courseName: 'ENGINEERING GRAPHICS',
-          facultyName: 'Dr Ramesha K',
-        ),
-        TimetableSlot(
-          id: 'seed-sat-4',
-          roomId: roomId,
-          dayOfWeek: 6,
-          startPeriod: 4,
-          courseCode: 'EE 233P',
-          courseName: 'BASIC ELECTRICAL',
-          facultyName: 'Dr. Manikandan',
-        ),
-      ];
 }

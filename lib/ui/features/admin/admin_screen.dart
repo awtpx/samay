@@ -43,12 +43,19 @@ class _AdminScreenState extends State<AdminScreen> {
 
   // Room create/edit
   final _roomNameCtrl = TextEditingController();
+  final _roomUnivCtrl = TextEditingController();
+  final _roomDeptCtrl = TextEditingController();
+  final _roomSectionCtrl = TextEditingController();
   final _semBadgeCtrl = TextEditingController(
     text: 'SEMESTER III • B.TECH CSE',
   );
   final _secretCodeCtrl = TextEditingController();
   String? _editingRoomId;
   final _editRoomNameCtrl = TextEditingController();
+  final _editRoomUnivCtrl = TextEditingController();
+  final _editRoomDeptCtrl = TextEditingController();
+  final _editRoomSectionCtrl = TextEditingController();
+  final _editRoomSemCtrl = TextEditingController();
   final _editRoomCodeCtrl = TextEditingController();
 
   // Subject create/edit
@@ -90,9 +97,16 @@ class _AdminScreenState extends State<AdminScreen> {
   @override
   void dispose() {
     _roomNameCtrl.dispose();
+    _roomUnivCtrl.dispose();
+    _roomDeptCtrl.dispose();
+    _roomSectionCtrl.dispose();
     _semBadgeCtrl.dispose();
     _secretCodeCtrl.dispose();
     _editRoomNameCtrl.dispose();
+    _editRoomUnivCtrl.dispose();
+    _editRoomDeptCtrl.dispose();
+    _editRoomSectionCtrl.dispose();
+    _editRoomSemCtrl.dispose();
     _editRoomCodeCtrl.dispose();
     _subNameCtrl.dispose();
     _subCodeCtrl.dispose();
@@ -482,8 +496,44 @@ class _AdminScreenState extends State<AdminScreen> {
               ),
               const SizedBox(height: 10),
               TextField(
-                controller: _roomNameCtrl,
-                decoration: const InputDecoration(labelText: 'Room Name'),
+                controller: _roomUnivCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'University / College',
+                  hintText: 'Christ (Deemed to be University)',
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _roomDeptCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Department',
+                  hintText: 'Department of Sciences & Humanities',
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    flex: 2,
+                    child: TextField(
+                      controller: _roomNameCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Class / Room Name',
+                        hintText: '1BTPHY E',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: _roomSectionCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Section',
+                        hintText: 'E (Batches E1, E2)',
+                      ),
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 8),
               TextField(
@@ -515,9 +565,15 @@ class _AdminScreenState extends State<AdminScreen> {
                     roomName: _roomNameCtrl.text,
                     semesterBadge: _semBadgeCtrl.text,
                     secretCode: _secretCodeCtrl.text,
+                    university: _roomUnivCtrl.text,
+                    department: _roomDeptCtrl.text,
+                    section: _roomSectionCtrl.text,
                   );
                   if (err == null) {
                     _roomNameCtrl.clear();
+                    _roomUnivCtrl.clear();
+                    _roomDeptCtrl.clear();
+                    _roomSectionCtrl.clear();
                     _secretCodeCtrl.clear();
                   }
                   _setFeedback(
@@ -565,6 +621,14 @@ class _AdminScreenState extends State<AdminScreen> {
                               color: tokens.inkMuted,
                             ),
                           ),
+                          if (r.institutionLine.isNotEmpty)
+                            Text(
+                              r.institutionLine,
+                              style: app.fontStyle(
+                                fontSize: 11.5,
+                                color: tokens.inkSecondary,
+                              ),
+                            ),
                         ],
                       ),
                     ),
@@ -576,6 +640,10 @@ class _AdminScreenState extends State<AdminScreen> {
                           } else {
                             _editingRoomId = r.id;
                             _editRoomNameCtrl.text = r.roomName;
+                            _editRoomUnivCtrl.text = r.university;
+                            _editRoomDeptCtrl.text = r.department;
+                            _editRoomSectionCtrl.text = r.section;
+                            _editRoomSemCtrl.text = r.semesterBadge;
                             _editRoomCodeCtrl.text = r.secretCode;
                           }
                         });
@@ -605,8 +673,37 @@ class _AdminScreenState extends State<AdminScreen> {
                 if (isEdit) ...[
                   const SizedBox(height: 8),
                   TextField(
-                    controller: _editRoomNameCtrl,
-                    decoration: const InputDecoration(labelText: 'Room Name'),
+                    controller: _editRoomUnivCtrl,
+                    decoration: const InputDecoration(labelText: 'University / College'),
+                  ),
+                  const SizedBox(height: 6),
+                  TextField(
+                    controller: _editRoomDeptCtrl,
+                    decoration: const InputDecoration(labelText: 'Department'),
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Expanded(
+                        flex: 2,
+                        child: TextField(
+                          controller: _editRoomNameCtrl,
+                          decoration: const InputDecoration(labelText: 'Room / Class Name'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: _editRoomSectionCtrl,
+                          decoration: const InputDecoration(labelText: 'Section'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  TextField(
+                    controller: _editRoomSemCtrl,
+                    decoration: const InputDecoration(labelText: 'Semester Badge'),
                   ),
                   const SizedBox(height: 6),
                   TextField(
@@ -616,15 +713,19 @@ class _AdminScreenState extends State<AdminScreen> {
                   const SizedBox(height: 8),
                   FilledButton(
                     onPressed: () async {
-                      final err = await app.updateRoomCode(
-                        r.id,
-                        _editRoomCodeCtrl.text,
-                        _editRoomNameCtrl.text,
+                      final err = await app.updateRoomDetails(
+                        roomId: r.id,
+                        secretCode: _editRoomCodeCtrl.text,
+                        roomName: _editRoomNameCtrl.text,
+                        semesterBadge: _editRoomSemCtrl.text,
+                        university: _editRoomUnivCtrl.text,
+                        department: _editRoomDeptCtrl.text,
+                        section: _editRoomSectionCtrl.text,
                       );
                       if (err == null) setState(() => _editingRoomId = null);
                       _setFeedback(
                         isError: err != null,
-                        text: err ?? 'Room updated.',
+                        text: err ?? 'Room details updated.',
                       );
                     },
                     child: const Text('Save Room'),

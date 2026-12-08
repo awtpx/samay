@@ -222,6 +222,29 @@ class AppUpdateScreen extends StatelessWidget {
                           ),
                         ] else if (stage == OtaUpdateStage.error &&
                             target != null) ...[
+                          if ((app.otaError ?? '')
+                              .toLowerCase()
+                              .contains('signature')) ...[
+                            Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: tokens.dueSoonStatus.bg,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: tokens.dueSoonStatus.border,
+                                ),
+                              ),
+                              child: Text(
+                                'One-time verified signature migration: uninstall this older preview build first, then install the new APK via the browser button below. Future updates will install automatically.',
+                                textAlign: TextAlign.center,
+                                style: app.fontStyle(
+                                  fontSize: 12,
+                                  color: tokens.dueSoonStatus.text,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                          ],
                           FilledButton(
                             onPressed: () => app.startApkUpdateInstall(target),
                             child: const Text('Retry Update'),

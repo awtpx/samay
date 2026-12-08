@@ -492,6 +492,18 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                         onlineDotBgColor: tokens.surface,
                         onlineDotActiveColor: tokens.completedStatus.text,
                         onlineDotInactiveColor: tokens.inkMuted,
+                        onTap: () => showSamayAvatarInspectDialog(
+                          context,
+                          displayName: peerName,
+                          config:
+                              peer?.avatar ??
+                              AvatarConfig.demoForSeed(widget.peerId),
+                          subtitle: statusSubtitle,
+                          surfaceColor: tokens.surface,
+                          borderColor: tokens.surfaceBorder,
+                          inkPrimary: tokens.inkPrimary,
+                          inkSecondary: tokens.inkSecondary,
+                        ),
                       ),
                       const SizedBox(width: 10),
                       Expanded(

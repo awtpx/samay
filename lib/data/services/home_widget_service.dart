@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../../domain/models/academic_models.dart';
 import '../../domain/models/attendance_models.dart';
+import '../../domain/models/timetable_models.dart';
 import '../../utils/attendance_logic.dart';
 
 /// Builds the JSON snapshot persisted for [SamayHomeWidgetProvider].
@@ -12,6 +13,9 @@ String buildHomeWidgetPayloadJson({
   required bool signedIn,
   required List<DeadlineItem> deadlines,
   AttendanceSnapshot? attendanceSnapshot,
+  RoomTimetableMeta? timetableMeta,
+  List<TimetableSlot> timetableSlots = const [],
+  String preferredBatch = 'ALL',
   int? nowMs,
 }) {
   final currentMs = nowMs ?? DateTime.now().millisecondsSinceEpoch;
@@ -62,6 +66,30 @@ String buildHomeWidgetPayloadJson({
         .length;
   }
 
+  Map<String, dynamic>? nextClassJson;
+  if (signedIn && timetableMeta != null && timetableSlots.isNotEmpty) {
+    final nowDt = DateTime.fromMillisecondsSinceEpoch(currentMs);
+    final live = TimetableScheduleHelper.resolveLiveStatus(
+      now: nowDt,
+      meta: timetableMeta,
+      slots: timetableSlots,
+      selectedBatch: preferredBatch,
+    );
+    final slot = live.currentSlot ?? live.nextSlot;
+    if (slot != null) {
+      final timing = TimetableScheduleHelper.slotTiming(timetableMeta, slot);
+      nextClassJson = {
+        'isNow': live.currentSlot != null,
+        'dayLabel': live.currentSlot != null ? 'Now' : live.nextSlotDayLabel,
+        'courseCode': slot.courseCode,
+        'courseName': slot.displayTitle,
+        'facultyName': slot.facultyName,
+        'room': slot.effectiveRoom(timetableMeta),
+        'timeRange': timing.formattedRange,
+      };
+    }
+  }
+
   return jsonEncode({
     'signedIn': signedIn,
     'attendanceSynced': attendanceSynced,
@@ -71,6 +99,7 @@ String buildHomeWidgetPayloadJson({
     'below75Count': below75Count,
     'updatedAt': currentMs,
     'deadlines': serializedDeadlines,
+    if (nextClassJson != null) 'nextClass': nextClassJson,
   });
 }
 

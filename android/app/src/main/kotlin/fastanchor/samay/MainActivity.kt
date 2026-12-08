@@ -278,7 +278,13 @@ class MainActivity : FlutterActivity() {
                         val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
                         mp.setDataSource(this, uri)
                     } else {
-                        val resId = resources.getIdentifier(soundId, "raw", packageName)
+                        val resId = when (soundId) {
+                            "samay_bell" -> R.raw.samay_bell
+                            "samay_chime" -> R.raw.samay_chime
+                            "samay_pulse" -> R.raw.samay_pulse
+                            "samay_soft" -> R.raw.samay_soft
+                            else -> 0
+                        }
                         if (resId == 0) {
                             mp.release()
                             result.success(false)
@@ -614,7 +620,7 @@ class MainActivity : FlutterActivity() {
         if (installedSigs.isEmpty() || archiveSigs != installedSigs) {
             return mapOf(
                 "status" to "error",
-                "error" to "APK signing certificate mismatch with installed app."
+                "error" to "Signature upgrade required: please uninstall your existing preview Samay build once, then tap Download APK in Browser to install the verified release build."
             )
         }
 

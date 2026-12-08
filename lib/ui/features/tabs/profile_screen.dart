@@ -272,7 +272,10 @@ class ProfileScreen extends StatelessWidget {
                 _NavTile(
                   icon: LucideIcons.userRoundCog,
                   title: 'Customize Avatar',
-                  subtitle: 'Change gender, skin tone, hair, T-shirt & extras',
+                  subtitle: profile.avatar ==
+                          AvatarConfig.demoForSeed(profile.id)
+                      ? 'Demo avatar active — tap to personalize hair, face, beard & gear'
+                      : 'Hair, face shape, beard, outfits, eyewear, headwear & backdrop',
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -314,6 +317,21 @@ class ProfileScreen extends StatelessWidget {
                     ],
                   ),
                   onTap: () => context.push('/theme-customizer'),
+                  app: app,
+                ),
+                const SizedBox(height: 10),
+                _NavTile(
+                  icon: LucideIcons.calendarDays,
+                  title: 'Class Timetable',
+                  subtitle: app.timetableSlots.isEmpty
+                      ? 'View Mon–Sat class schedule & lab batches'
+                      : 'Mon–Sat schedule • ${app.preferredBatch == 'ALL' ? 'All Batches' : 'Batch ${app.preferredBatch}'}',
+                  trailing: Icon(
+                    LucideIcons.chevronRight,
+                    size: 16,
+                    color: tokens.inkMuted,
+                  ),
+                  onTap: () => context.push('/timetable'),
                   app: app,
                 ),
                 const SizedBox(height: 14),
@@ -360,6 +378,15 @@ class ProfileScreen extends StatelessWidget {
                         onChanged: (v) => app.updateReminderPrefs(
                           app.reminderPrefs.copyWith(before2h: v),
                         ),
+                      ),
+                      SwitchListTile.adaptive(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          '10m before scheduled classes',
+                          style: app.fontStyle(fontSize: 13.5),
+                        ),
+                        value: app.classReminderEnabled,
+                        onChanged: (v) => app.setClassReminderEnabled(v),
                       ),
                       SwitchListTile.adaptive(
                         contentPadding: EdgeInsets.zero,

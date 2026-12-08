@@ -311,7 +311,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                     textCapitalization:
                                         TextCapitalization.characters,
                                     decoration: InputDecoration(
-                                      hintText: 'CSE-SEM3-2026',
+                                      labelText: 'RoomCode',
+                                      hintText: 'RoomCode',
                                       prefixIcon: Icon(
                                         LucideIcons.keyRound,
                                         size: 16,

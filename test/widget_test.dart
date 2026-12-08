@@ -19,6 +19,7 @@ import 'package:samay/data/services/supabase_client_service.dart';
 import 'package:samay/domain/models/academic_models.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:samay/domain/models/attendance_models.dart';
+import 'package:samay/domain/models/timetable_models.dart';
 import 'package:samay/ui/core/state/app_controller.dart';
 import 'package:samay/ui/core/theme/app_fonts.dart';
 import 'package:samay/ui/core/theme/app_tokens.dart';
@@ -38,6 +39,8 @@ import 'package:samay/ui/features/profile/avatar_customizer_screen.dart';
 import 'package:samay/ui/features/tabs/deadlines_screen.dart';
 import 'package:samay/ui/features/tabs/profile_screen.dart';
 import 'package:samay/ui/features/tabs/tabs_shell.dart';
+import 'package:samay/ui/features/timetable/timetable_screen.dart';
+import 'package:samay/ui/features/timetable/widgets/home_timetable_widget.dart';
 import 'package:samay/utils/app_version.dart';
 import 'package:samay/utils/attendance_logic.dart';
 import 'package:samay/utils/cue_extractor_script.dart';
@@ -460,6 +463,7 @@ void main() {
       await tester.pump();
       expect(find.byType(AuthVideoBackground), findsOneWidget);
       expect(find.text('Welcome back'), findsOneWidget);
+      expect(find.text('example@example.com'), findsOneWidget);
 
       await tester.pumpWidget(
         ChangeNotifierProvider.value(
@@ -470,6 +474,7 @@ void main() {
       await tester.pump();
       expect(find.byType(AuthVideoBackground), findsOneWidget);
       expect(find.text('Join your class room'), findsOneWidget);
+      expect(find.text('RoomCode'), findsWidgets);
 
       controller.dispose();
     });
@@ -649,7 +654,10 @@ void main() {
       expect(openedAdmin, isTrue);
 
       final before24hInitial = controller.reminderPrefs.before24h;
+      await tester.drag(find.byType(ListView).first, const Offset(0, -320));
+      await tester.pump();
       await tester.ensureVisible(find.text('24h before deadline'));
+      await tester.pump();
       await tester.tap(find.text('24h before deadline'));
       await tester.pump();
       expect(controller.reminderPrefs.before24h, isNot(before24hInitial));
@@ -699,12 +707,24 @@ void main() {
       final horizTabs = find.byWidgetPredicate(
         (w) => w is ListView && w.scrollDirection == Axis.horizontal,
       );
-      for (final tabLabel in ['Subjects (0)', 'Deadlines (0)', 'Files & Assets (0)', 'People (0)', 'Popups & Updates']) {
-        if (tabLabel == 'People (0)' || tabLabel == 'Popups & Updates') {
-          await tester.drag(horizTabs, const Offset(-200, 0));
-          await tester.pump();
-        }
+      final horizScrollable = find.descendant(
+        of: horizTabs,
+        matching: find.byType(Scrollable),
+      );
+      for (final tabLabel in [
+        'Subjects (0)',
+        'Timetable (0)',
+        'Deadlines (0)',
+        'Files & Assets (0)',
+        'People (0)',
+        'Popups & Updates',
+      ]) {
         final tabFinder = find.text(tabLabel);
+        await tester.scrollUntilVisible(
+          tabFinder,
+          120,
+          scrollable: horizScrollable,
+        );
         await tester.ensureVisible(tabFinder);
         await tester.tap(tabFinder);
         await tester.pump();
@@ -999,6 +1019,155 @@ void main() {
 
       ctrl.dispose();
     });
+
+    test('AvatarConfig v2 upgrades legacy v1 accessory JSON and stays under 1.5 KB', () {
+      final legacyGlasses = AvatarConfig.fromJson({
+        'gender': 'male',
+        'skinColor': '#C88A60',
+        'hairStyle': 'shortCrop',
+        'hairColor': '#1A1D24',
+        'shirtStyle': 'hoodie',
+        'shirtColor': '#0070F3',
+        'accessory': 'glasses',
+      });
+      expect(legacyGlasses.eyewear, AvatarEyewear.rectGlasses);
+      expect(legacyGlasses.headwear, AvatarHeadwear.none);
+      expect(legacyGlasses.earwear, AvatarEarwear.none);
+
+      final legacyHeadphones = AvatarConfig.fromJson({
+        'gender': 'female',
+        'accessory': 'headphones',
+      });
+      expect(legacyHeadphones.earwear, AvatarEarwear.headphones);
+
+      const fullV2 = AvatarConfig(
+        gender: AvatarGender.male,
+        faceShape: AvatarFaceShape.square,
+        skinColor: '#A66D46',
+        hairStyle: AvatarHairStyle.curtainBangs,
+        hairColor: '#1A1D24',
+        hairHighlightColor: '#38BDF8',
+        shirtStyle: AvatarShirtStyle.varsityJacket,
+        shirtColor: '#E11D48',
+        shirtAccentColor: '#F8FAFC',
+        eyeStyle: AvatarEyeStyle.sparkle,
+        eyeColor: '#047857',
+        eyebrowStyle: AvatarEyebrowStyle.thick,
+        noseStyle: AvatarNoseStyle.straight,
+        mouthStyle: AvatarMouthStyle.laugh,
+        cheekDetail: AvatarCheekDetail.freckles,
+        facialHair: AvatarFacialHair.boxedBeard,
+        facialHairColor: '#3B261D',
+        eyewear: AvatarEyewear.aviators,
+        eyewearColor: '#B45309',
+        headwear: AvatarHeadwear.cap,
+        headwearColor: '#0F172A',
+        earwear: AvatarEarwear.headphones,
+        bgStyle: AvatarBgStyle.campusGrid,
+        bgColor: '#1E293B',
+        bgSecondaryColor: '#334155',
+      );
+
+      final encoded = jsonEncode(fullV2.toJson());
+      expect(utf8.encode(encoded).length, lessThan(1500));
+      expect(AvatarConfig.fromJson(fullV2.toJson()), equals(fullV2));
+    });
+
+    testWidgets('SamayAvatarWidget renders stacked gear, all presets, and LOD sizes cleanly', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final preset in AvatarConfig.presets)
+                    SamayAvatarWidget(config: preset.config, size: 28),
+                  for (final preset in AvatarConfig.presets)
+                    SamayAvatarWidget(
+                      config: preset.config,
+                      size: 138,
+                      interactive: true,
+                    ),
+                  for (final face in AvatarFaceShape.values)
+                    SamayAvatarWidget(
+                      config: AvatarConfig.defaults.copyWith(
+                        faceShape: face,
+                        hairStyle: AvatarHairStyle.hijab,
+                        eyewear: AvatarEyewear.catEyeGlasses,
+                        earwear: AvatarEarwear.headphones,
+                        bgStyle: AvatarBgStyle.polkaDots,
+                      ),
+                      size: 46,
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('AvatarCustomizerScreen Studio v2 Undo/Redo, Beard, Gear, and Backdrop work cleanly', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final reliability = DeviceReliabilityService();
+      final ctrl = AppController(
+        academicService: AcademicService(),
+        cacheService: CacheService(reliability: reliability),
+        attendanceCacheService: AttendanceCacheService(reliability: reliability),
+        reliabilityService: reliability,
+        apkUpdaterService: ApkUpdaterService(),
+        notificationService: NotificationService(reliability: reliability),
+        offlineAssetService: OfflineAssetService(),
+        connectivityService: ConnectivityService(autoStart: false),
+      );
+      await tester.pumpWidget(
+        ChangeNotifierProvider<AppController>.value(
+          value: ctrl,
+          child: const MaterialApp(
+            home: AvatarCustomizerScreen(),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 250));
+
+      // Switch through new v2 tabs
+      await tester.tap(find.text('Beard'));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('Facial Hair'), findsOneWidget);
+
+      await tester.tap(find.text('Gear'));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('Eyewear (Stackable!)'), findsOneWidget);
+
+      await tester.tap(find.text('Backdrop'));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('Backdrop Style'), findsOneWidget);
+
+      // Randomize -> Undo -> Redo
+      await tester.tap(find.text('Random'));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('Save Avatar'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Undo'));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('Done'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Redo'));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('Save Avatar'), findsOneWidget);
+
+      expect(tester.takeException(), isNull);
+      ctrl.dispose();
+    });
   });
 
   group('v1.0.18 Personal 1-on-1 DM Chat', () {
@@ -1112,6 +1281,158 @@ void main() {
         }),
         '/',
       );
+    });
+  });
+
+  group('University Class Timetable (1BTPHY E & Split Batches)', () {
+    test('handles Mon-Sat schedule, 2-hour labs, Lunch Break, and E1/E2 split batches', () {
+      const roomId = 'room-1btphy-e';
+      final meta = TimetablePresets.christ1BtphyEMeta(roomId);
+      final slots = TimetablePresets.christ1BtphyESlots(roomId);
+
+      // Tuesday Period 1-2 split labs: E1 -> Physics Lab, E2 -> Basic Electrical Lab
+      final tueE1 = TimetableScheduleHelper.slotsForDay(
+        slots,
+        dayOfWeek: 2,
+        selectedBatch: 'E1',
+      );
+      final tueE2 = TimetableScheduleHelper.slotsForDay(
+        slots,
+        dayOfWeek: 2,
+        selectedBatch: 'E2',
+      );
+      expect(tueE1.first.courseCode, 'PH 232P');
+      expect(tueE1.first.periodSpan, 2);
+      expect(tueE2.first.courseCode, 'EE 233P');
+      expect(tueE2.first.courseName, 'BASICS ELECTRICAL ENGINEERING LAB');
+
+      // Friday Period 3-4 split labs: E1 -> EE 233P, E2 -> PH 232P
+      final friE1 = TimetableScheduleHelper.slotsForDay(
+        slots,
+        dayOfWeek: 5,
+        selectedBatch: 'E1',
+      );
+      final friE2 = TimetableScheduleHelper.slotsForDay(
+        slots,
+        dayOfWeek: 5,
+        selectedBatch: 'E2',
+      );
+      expect(friE1.where((s) => s.startPeriod == 3).single.courseCode, 'EE 233P');
+      expect(friE2.where((s) => s.startPeriod == 3).single.courseCode, 'PH 232P');
+
+      // Live status during Monday 09:30 AM (inside 2-hour EG 235 Lab P1-P2)
+      final monMorning = DateTime(2026, 12, 7, 9, 30); // Monday
+      final live = TimetableScheduleHelper.resolveLiveStatus(
+        now: monMorning,
+        meta: meta,
+        slots: slots,
+        selectedBatch: 'E1',
+      );
+      expect(live.currentSlot?.courseCode, 'EG 235');
+      expect(live.nextSlot?.courseCode, 'PH 232P');
+      expect(live.minutesRemaining, 80); // ends 10:50 AM
+
+      // Live status during Lunch Break (13:10)
+      final lunchTime = DateTime(2026, 12, 7, 13, 10);
+      final lunchLive = TimetableScheduleHelper.resolveLiveStatus(
+        now: lunchTime,
+        meta: meta,
+        slots: slots,
+      );
+      expect(lunchLive.isLunchBreak, isTrue);
+      expect(lunchLive.nextSlot?.displayTitle, 'Placement Training');
+
+      // Attendance code match handles space formatting differences
+      const snap = AttendanceSnapshot(
+        userId: 'u1',
+        portalUrl: 'https://cue.christuniversity.in/main/attendence',
+        fetchedAt: 1,
+        overallAttended: 34,
+        overallConducted: 40,
+        overallPercentage: 85.0,
+        subjects: [
+          SubjectAttendance(
+            id: 's-ph',
+            code: 'PH232P',
+            name: 'Physics',
+            attended: 17,
+            conducted: 20,
+            absent: 3,
+            dutyLeave: 0,
+            percentage: 85.0,
+          ),
+        ],
+      );
+      final matched = TimetableScheduleHelper.findAttendanceMatch('PH 232P', snap);
+      expect(matched?.percentage, 85.0);
+    });
+
+    testWidgets('TimetableScreen and HomeTimetableWidget render Day, Week Grid, and Faculty tabs cleanly', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final reliability = DeviceReliabilityService();
+      final ctrl = AppController(
+        academicService: AcademicService(),
+        cacheService: CacheService(reliability: reliability),
+        attendanceCacheService: AttendanceCacheService(reliability: reliability),
+        reliabilityService: reliability,
+        apkUpdaterService: ApkUpdaterService(),
+        notificationService: NotificationService(reliability: reliability),
+        offlineAssetService: OfflineAssetService(),
+        connectivityService: ConnectivityService(autoStart: false),
+      );
+      const roomId = 'room-1btphy-e';
+      ctrl.debugSetTimetableForTest(
+        TimetablePresets.christ1BtphyEMeta(roomId),
+        TimetablePresets.christ1BtphyESlots(roomId),
+        preferredBatch: 'E1',
+      );
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider<AppController>.value(
+          value: ctrl,
+          child: const MaterialApp(
+            home: Scaffold(
+              body: Column(
+                children: [
+                  HomeTimetableWidget(),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.textContaining('Batch E1'), findsOneWidget);
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider<AppController>.value(
+          value: ctrl,
+          child: const MaterialApp(home: TimetableScreen()),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('Class Timetable'), findsOneWidget);
+
+      await tester.tap(find.text('Week Grid'));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('DAY'), findsOneWidget);
+
+      await tester.tap(find.text('Faculty & Courses'));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('CE 234P'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('MATHEMATICS - II'),
+        120,
+        scrollable: find.byType(Scrollable).last,
+      );
+      expect(find.text('MATHEMATICS - II'), findsOneWidget);
+
+      expect(tester.takeException(), isNull);
+      ctrl.dispose();
     });
   });
 }

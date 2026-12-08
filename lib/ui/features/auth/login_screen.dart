@@ -298,7 +298,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                     ),
                                     decoration: _inputDeco(
                                       app,
-                                      'aarav.23cse@univ.edu',
+                                      'example@example.com',
                                       LucideIcons.mail,
                                     ),
                                   ),

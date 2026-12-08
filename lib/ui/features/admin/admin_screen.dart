@@ -16,6 +16,7 @@ import '../../core/widgets/network_status_dot.dart';
 import 'widgets/dashboard_assets_panel.dart';
 import 'widgets/dashboard_deadlines_panel.dart';
 import 'widgets/dashboard_people_panel.dart';
+import 'widgets/dashboard_timetable_panel.dart';
 
 class AdminScreen extends StatefulWidget {
   const AdminScreen({
@@ -163,6 +164,7 @@ class _AdminScreenState extends State<AdminScreen> {
         ? [
             (id: 'rooms', label: 'Rooms (${app.rooms.length})'),
             (id: 'subjects', label: 'Subjects (${app.subjects.length})'),
+            (id: 'timetable', label: 'Timetable (${app.timetableSlots.length})'),
             (id: 'deadlines', label: 'Deadlines (${app.deadlines.length})'),
             (id: 'files', label: 'Files & Assets (${app.assets.length})'),
             (id: 'people', label: 'People (${app.participants.length})'),
@@ -170,6 +172,7 @@ class _AdminScreenState extends State<AdminScreen> {
           ]
         : [
             (id: 'deadlines', label: 'Deadlines (${app.deadlines.length})'),
+            (id: 'timetable', label: 'Timetable (${app.timetableSlots.length})'),
             (id: 'files', label: 'Files & Assets (${app.assets.length})'),
             (id: 'updates', label: 'Announcements'),
           ];
@@ -402,6 +405,11 @@ class _AdminScreenState extends State<AdminScreen> {
                                   ? _buildRoomsTab(app)
                                   : _tab == 'subjects' && isAdmin
                                   ? _buildSubjectsTab(app)
+                                  : _tab == 'timetable'
+                                  ? DashboardTimetablePanel(
+                                      isAdmin: isAdmin,
+                                      onFeedback: _setFeedback,
+                                    )
                                   : _tab == 'deadlines'
                                   ? DashboardDeadlinesPanel(
                                       isAdmin: isAdmin,

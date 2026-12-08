@@ -15,6 +15,7 @@ import '../../core/widgets/motion_primitives.dart';
 import '../../core/widgets/progress_pie_chart.dart';
 import '../../core/widgets/study_illustrations.dart';
 import '../attendance/widgets/home_attendance_widget.dart';
+import '../timetable/widgets/home_timetable_widget.dart';
 
 const _monthShort = [
   'JAN',
@@ -214,6 +215,11 @@ class _DeadlinesScreenState extends State<DeadlinesScreen> {
                       urgentCount: urgentCount,
                       totalCount: filtered.length,
                     ),
+                  ),
+                  const SizedBox(height: 12),
+                  const MotionReveal(
+                    delay: Duration(milliseconds: 75),
+                    child: HomeTimetableWidget(),
                   ),
                   const SizedBox(height: 12),
                   const MotionReveal(

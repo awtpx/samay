@@ -20,6 +20,8 @@ import '../../../data/services/notification_service.dart';
 import '../../../data/services/offline_asset_service.dart';
 import '../../../data/services/supabase_client_service.dart';
 import '../../../domain/models/academic_models.dart';
+import '../../../domain/models/attendance_models.dart';
+import '../../../domain/models/timetable_models.dart';
 import '../../../utils/app_version.dart';
 import '../theme/app_fonts.dart';
 import '../theme/app_tokens.dart';
@@ -107,6 +109,8 @@ class AppController extends ChangeNotifier {
   late final VoidCallback _connectivityListener;
 
   static const String _customThemesKey = 'samay_custom_themes_v1';
+  static const String _timetableBatchKeyPrefix = 'samay_timetable_batch_v1_';
+  static const String _timetableAlertKeyPrefix = 'samay_timetable_alerts_v1_';
 
   // Theme (Light-only per design.md)
   final AppThemeMode _themeMode = AppThemeMode.light;
@@ -213,6 +217,39 @@ class AppController extends ChangeNotifier {
   bool get dmSchemaReady => _dmSchemaReady;
 
   String? _activeDmConversationId;
+
+  // Class Timetable (Mon-Sat, Multi-period Labs, Split Batches)
+  RoomTimetableMeta? _timetableMeta;
+  RoomTimetableMeta? get timetableMeta => _timetableMeta;
+  RoomTimetableMeta get effectiveTimetableMeta =>
+      _timetableMeta ?? RoomTimetableMeta(roomId: _profile.roomId ?? '');
+
+  List<TimetableSlot> _timetableSlots = const [];
+  List<TimetableSlot> get timetableSlots => _timetableSlots;
+
+  bool _timetableSchemaReady = true;
+  bool get timetableSchemaReady => _timetableSchemaReady;
+
+  String _preferredBatch = 'ALL';
+  String get preferredBatch => _preferredBatch;
+
+  bool _classReminderEnabled = false;
+  bool get classReminderEnabled => _classReminderEnabled;
+
+  AttendanceSnapshot? _cachedAttendanceSnapshot;
+  AttendanceSnapshot? get cachedAttendanceSnapshot => _cachedAttendanceSnapshot;
+
+  @visibleForTesting
+  void debugSetTimetableForTest(
+    RoomTimetableMeta meta,
+    List<TimetableSlot> slots, {
+    String preferredBatch = 'ALL',
+  }) {
+    _timetableMeta = meta;
+    _timetableSlots = slots;
+    _preferredBatch = preferredBatch;
+    notifyListeners();
+  }
 
   int get dmUnreadCount {
     final uid = _session?.user.id ?? _profile.id;
@@ -485,7 +522,60 @@ class AppController extends ChangeNotifier {
     } catch (_) {}
   }
 
+  Future<void> _loadTimetablePrefs(String userId) async {
+    try {
+      final sp = await SharedPreferences.getInstance();
+      final savedBatch = sp.getString('$_timetableBatchKeyPrefix$userId');
+      if (savedBatch != null && savedBatch.trim().isNotEmpty) {
+        _preferredBatch = savedBatch.trim().toUpperCase();
+      }
+      _classReminderEnabled =
+          sp.getBool('$_timetableAlertKeyPrefix$userId') ?? false;
+      _cachedAttendanceSnapshot =
+          await attendanceCache.readAttendanceSnapshot(userId);
+    } catch (_) {}
+  }
+
+  Future<void> setPreferredBatch(String batch) async {
+    final clean = batch.trim().isEmpty ? 'ALL' : batch.trim().toUpperCase();
+    _preferredBatch = clean;
+    notifyListeners();
+    final uid = _session?.user.id ?? _profile.id;
+    try {
+      final sp = await SharedPreferences.getInstance();
+      await sp.setString('$_timetableBatchKeyPrefix$uid', clean);
+    } catch (_) {}
+    await _rescheduleAlerts();
+    unawaited(syncHomeWidgetSnapshot());
+  }
+
+  Future<void> setClassReminderEnabled(bool enabled) async {
+    _classReminderEnabled = enabled;
+    notifyListeners();
+    final uid = _session?.user.id ?? _profile.id;
+    try {
+      final sp = await SharedPreferences.getInstance();
+      await sp.setBool('$_timetableAlertKeyPrefix$uid', enabled);
+    } catch (_) {}
+    await _rescheduleAlerts();
+    showToast(
+      enabled
+          ? 'Pre-class alerts enabled (10m before classes)'
+          : 'Pre-class alerts turned off',
+    );
+  }
+
+  Future<void> refreshCachedAttendanceSnapshot() async {
+    final uid = _session?.user.id ?? _profile.id;
+    try {
+      _cachedAttendanceSnapshot =
+          await attendanceCache.readAttendanceSnapshot(uid);
+      notifyListeners();
+    } catch (_) {}
+  }
+
   Future<void> _hydrateCachedState(String userId) async {
+    await _loadTimetablePrefs(userId);
     final cached = await _cache.readCachedAppState(userId);
     if (cached == null) return;
     _profile = cached.profile;
@@ -503,6 +593,8 @@ class AppController extends ChangeNotifier {
     _participants = cached.participants;
     _roomMembers = cached.roomMembers;
     _dmConversations = cached.dmConversations;
+    _timetableMeta = cached.timetableMeta;
+    _timetableSlots = cached.timetableSlots;
     notifyListeners();
     unawaited(syncHomeWidgetSnapshot());
   }
@@ -732,6 +824,10 @@ class AppController extends ChangeNotifier {
         _academic.fetchAppUpdates(),
         _academic.fetchAdminPopups(),
         _academic.fetchDmConversations(),
+        _academic.fetchRoomTimetable(
+          _profile.roomId ??
+              (_rooms.isNotEmpty ? _rooms.first.id : null),
+        ),
       ]);
 
       final rawDeadlines = results[0] as List<DeadlineItem>;
@@ -756,6 +852,18 @@ class AppController extends ChangeNotifier {
               as ({List<DmConversation> conversations, bool schemaReady});
       _dmConversations = dmRes.conversations;
       _dmSchemaReady = dmRes.schemaReady;
+
+      final ttRes = results[9]
+          as ({
+            RoomTimetableMeta? meta,
+            List<TimetableSlot> slots,
+            bool schemaReady,
+          });
+      _timetableMeta = ttRes.meta;
+      _timetableSlots = ttRes.slots;
+      _timetableSchemaReady = ttRes.schemaReady;
+
+      await _loadTimetablePrefs(uid);
 
       if (_role == UserRole.admin) {
         _participants = await _academic.fetchRoomParticipants();
@@ -828,6 +936,8 @@ class AppController extends ChangeNotifier {
         participants: _participants,
         roomMembers: _roomMembers,
         dmConversations: _dmConversations,
+        timetableMeta: _timetableMeta,
+        timetableSlots: _timetableSlots,
         latestPatchUpdate: _appUpdates.isNotEmpty ? _appUpdates.first : null,
         savedAt: DateTime.now().millisecondsSinceEpoch,
       ),
@@ -892,6 +1002,10 @@ class AppController extends ChangeNotifier {
       prefs: _reminderPrefs,
       userRoomId: _profile.roomId,
       role: _role,
+      timetableMeta: _timetableMeta,
+      timetableSlots: _timetableSlots,
+      selectedBatch: _preferredBatch,
+      classReminderEnabled: _classReminderEnabled,
     );
   }
 
@@ -1045,6 +1159,158 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> refreshTimetable({String? roomId}) async {
+    final targetRoomId = roomId ??
+        _profile.roomId ??
+        (_rooms.isNotEmpty ? _rooms.first.id : null);
+    if (targetRoomId == null || targetRoomId.isEmpty) return;
+    try {
+      final res = await _academic.fetchRoomTimetable(targetRoomId);
+      _timetableMeta = res.meta;
+      _timetableSlots = res.slots;
+      _timetableSchemaReady = res.schemaReady;
+      notifyListeners();
+      final uid = _session?.user.id;
+      if (uid != null) {
+        await _writeSnapshotToCache(uid);
+      }
+      await _rescheduleAlerts();
+      unawaited(syncHomeWidgetSnapshot());
+    } catch (_) {}
+  }
+
+  Future<String?> saveTimetableMeta(RoomTimetableMeta meta) async {
+    try {
+      final uid = _session?.user.id;
+      if (_session == null) {
+        _timetableMeta = meta;
+        notifyListeners();
+        return null;
+      }
+      final saved = await _academic.upsertRoomTimetableMeta(meta, updatedBy: uid);
+      _timetableMeta = saved;
+      _timetableSchemaReady = true;
+      notifyListeners();
+      if (uid != null) await _writeSnapshotToCache(uid);
+      await _rescheduleAlerts();
+      unawaited(syncHomeWidgetSnapshot());
+      return null;
+    } catch (err) {
+      return extractErrorInfo(err).message;
+    }
+  }
+
+  Future<String?> saveTimetableSlot(
+    TimetableSlot slot, {
+    RoomTimetableMeta? ensureMeta,
+  }) async {
+    try {
+      final uid = _session?.user.id;
+      if (_session == null) {
+        final nextId = slot.id.isEmpty
+            ? 'local-${DateTime.now().millisecondsSinceEpoch}'
+            : slot.id;
+        final saved = slot.copyWith(id: nextId);
+        if (ensureMeta != null && _timetableMeta == null) {
+          _timetableMeta = ensureMeta;
+        }
+        _timetableSlots = [
+          ..._timetableSlots.where((s) => s.id != nextId),
+          saved,
+        ];
+        notifyListeners();
+        return null;
+      }
+
+      if (ensureMeta != null && _timetableMeta == null) {
+        _timetableMeta = await _academic.upsertRoomTimetableMeta(
+          ensureMeta,
+          updatedBy: uid,
+        );
+      } else if (_timetableMeta == null) {
+        _timetableMeta = await _academic.upsertRoomTimetableMeta(
+          RoomTimetableMeta(roomId: slot.roomId),
+          updatedBy: uid,
+        );
+      }
+
+      final saved = await _academic.upsertTimetableSlot(slot);
+      _timetableSlots = [
+        ..._timetableSlots.where((s) => s.id != saved.id && s.id != slot.id),
+        saved,
+      ];
+      _timetableSchemaReady = true;
+      notifyListeners();
+      if (uid != null) await _writeSnapshotToCache(uid);
+      await _rescheduleAlerts();
+      unawaited(syncHomeWidgetSnapshot());
+      return null;
+    } catch (err) {
+      return extractErrorInfo(err).message;
+    }
+  }
+
+  Future<String?> deleteTimetableSlot(String slotId) async {
+    try {
+      if (_session != null && !slotId.startsWith('local-')) {
+        await _academic.deleteTimetableSlot(slotId);
+      }
+      _timetableSlots = _timetableSlots.where((s) => s.id != slotId).toList();
+      notifyListeners();
+      final uid = _session?.user.id;
+      if (uid != null) await _writeSnapshotToCache(uid);
+      await _rescheduleAlerts();
+      unawaited(syncHomeWidgetSnapshot());
+      return null;
+    } catch (err) {
+      return extractErrorInfo(err).message;
+    }
+  }
+
+  Future<String?> loadChristPresetIntoRoom(String roomId) async {
+    final meta = TimetablePresets.christ1BtphyEMeta(roomId);
+    final slots = TimetablePresets.christ1BtphyESlots(roomId);
+    try {
+      final uid = _session?.user.id;
+      if (_session == null) {
+        _timetableMeta = meta;
+        _timetableSlots = slots;
+        notifyListeners();
+        return null;
+      }
+      final res = await _academic.bulkReplaceTimetable(
+        meta: meta,
+        slots: slots,
+        updatedBy: uid,
+      );
+      _timetableMeta = res.meta;
+      _timetableSlots = res.slots;
+      _timetableSchemaReady = true;
+      notifyListeners();
+      if (uid != null) await _writeSnapshotToCache(uid);
+      await _rescheduleAlerts();
+      unawaited(syncHomeWidgetSnapshot());
+      return null;
+    } catch (err) {
+      return extractErrorInfo(err).message;
+    }
+  }
+
+  Future<String?> syncSubjectsFromTimetable(String roomId) async {
+    try {
+      final count = await _academic.syncRoomSubjectsFromTimetable(
+        roomId: roomId,
+        slots: _timetableSlots,
+      );
+      if (count == 0) return 'No course codes found in timetable.';
+      await refreshRemoteData();
+      showToast('Synced $count courses into Room Subjects');
+      return null;
+    } catch (err) {
+      return extractErrorInfo(err).message;
+    }
+  }
+
   void _setupRealtime() {
     _teardownRealtime();
     final client = SupabaseClientService.client;
@@ -1091,6 +1357,18 @@ class AppController extends ChangeNotifier {
           schema: 'public',
           table: 'dm_conversations',
           callback: (_) => unawaited(refreshDmConversations()),
+        )
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'room_timetables',
+          callback: (_) => unawaited(refreshTimetable()),
+        )
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'room_timetable_slots',
+          callback: (_) => unawaited(refreshTimetable()),
         )
         .onPostgresChanges(
           event: PostgresChangeEvent.insert,
@@ -1908,6 +2186,9 @@ class AppController extends ChangeNotifier {
         signedIn: _isAuthenticated,
         deadlines: _isAuthenticated ? _deadlines : const [],
         attendanceSnapshot: attSnap,
+        timetableMeta: _isAuthenticated ? _timetableMeta : null,
+        timetableSlots: _isAuthenticated ? _timetableSlots : const [],
+        preferredBatch: _preferredBatch,
       );
       await homeWidget.updateWidgetSnapshot(payload);
     } catch (_) {}

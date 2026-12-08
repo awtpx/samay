@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../constants/mock_data.dart';
 import '../../domain/models/academic_models.dart';
+import '../../domain/models/timetable_models.dart';
 import '../../utils/app_version.dart';
 import 'apk_updater_service.dart';
 import 'supabase_client_service.dart';
@@ -1215,5 +1216,140 @@ class AcademicService {
       params: {'conv_id': conversationId},
     );
     return res?.toString();
+  }
+
+  Future<({RoomTimetableMeta? meta, List<TimetableSlot> slots, bool schemaReady})>
+  fetchRoomTimetable(String? roomId) async {
+    if (roomId == null || roomId.trim().isEmpty) {
+      return (meta: null, slots: const <TimetableSlot>[], schemaReady: true);
+    }
+    try {
+      final metaRow = await _client
+          .from('room_timetables')
+          .select()
+          .eq('room_id', roomId)
+          .maybeSingle();
+      final slotRows = await _client
+          .from('room_timetable_slots')
+          .select()
+          .eq('room_id', roomId)
+          .order('day_of_week', ascending: true)
+          .order('start_period', ascending: true);
+
+      final meta = metaRow != null
+          ? RoomTimetableMeta.fromJson(Map<String, dynamic>.from(metaRow))
+          : null;
+      final slots = (slotRows as List<dynamic>)
+          .whereType<Map<dynamic, dynamic>>()
+          .map((e) => TimetableSlot.fromJson(Map<String, dynamic>.from(e)))
+          .toList();
+      return (meta: meta, slots: slots, schemaReady: true);
+    } catch (err) {
+      if (isSchemaMissingError(err)) {
+        return (meta: null, slots: const <TimetableSlot>[], schemaReady: false);
+      }
+      rethrow;
+    }
+  }
+
+  Future<RoomTimetableMeta> upsertRoomTimetableMeta(
+    RoomTimetableMeta meta, {
+    String? updatedBy,
+  }) async {
+    final payload = meta.toJson()
+      ..['updated_at'] = DateTime.now().toUtc().toIso8601String();
+    if (updatedBy != null && updatedBy.isNotEmpty) {
+      payload['updated_by'] = updatedBy;
+    }
+    final row = await _client
+        .from('room_timetables')
+        .upsert(payload, onConflict: 'room_id')
+        .select()
+        .single();
+    return RoomTimetableMeta.fromJson(Map<String, dynamic>.from(row));
+  }
+
+  Future<TimetableSlot> upsertTimetableSlot(TimetableSlot slot) async {
+    final isNew = slot.id.isEmpty || slot.id.startsWith('seed-');
+    final payload = slot.toJson(includeId: !isNew)
+      ..['updated_at'] = DateTime.now().toUtc().toIso8601String();
+    final row = isNew
+        ? await _client
+            .from('room_timetable_slots')
+            .insert(payload)
+            .select()
+            .single()
+        : await _client
+            .from('room_timetable_slots')
+            .upsert(payload)
+            .select()
+            .single();
+    return TimetableSlot.fromJson(Map<String, dynamic>.from(row));
+  }
+
+  Future<void> deleteTimetableSlot(String slotId) async {
+    await _client.from('room_timetable_slots').delete().eq('id', slotId);
+  }
+
+  Future<({RoomTimetableMeta meta, List<TimetableSlot> slots})>
+  bulkReplaceTimetable({
+    required RoomTimetableMeta meta,
+    required List<TimetableSlot> slots,
+    String? updatedBy,
+  }) async {
+    final savedMeta = await upsertRoomTimetableMeta(meta, updatedBy: updatedBy);
+    await _client.from('room_timetable_slots').delete().eq('room_id', meta.roomId);
+    if (slots.isEmpty) {
+      return (meta: savedMeta, slots: const <TimetableSlot>[]);
+    }
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+    final inserts = slots
+        .map(
+          (s) => s.copyWith(roomId: meta.roomId).toJson(includeId: false)
+            ..['updated_at'] = nowIso,
+        )
+        .toList();
+    final inserted = await _client
+        .from('room_timetable_slots')
+        .insert(inserts)
+        .select();
+    final savedSlots = (inserted as List<dynamic>)
+        .whereType<Map<dynamic, dynamic>>()
+        .map((e) => TimetableSlot.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
+    return (meta: savedMeta, slots: savedSlots);
+  }
+
+  Future<int> syncRoomSubjectsFromTimetable({
+    required String roomId,
+    required List<TimetableSlot> slots,
+  }) async {
+    final summary = TimetableScheduleHelper.summarizeCourses(slots);
+    final rows = summary
+        .where(
+          (c) =>
+              c.slotKind != TimetableSlotKind.activity &&
+              c.slotKind != TimetableSlotKind.free &&
+              c.courseCode.trim().isNotEmpty,
+        )
+        .map(
+          (c) => {
+            'room_id': roomId,
+            'course_code': c.courseCode.trim().toUpperCase(),
+            'subject': c.courseName.trim(),
+            'short_label': c.courseCode.trim().toUpperCase(),
+            'instructor': c.faculties.isNotEmpty
+                ? c.faculties.join(' & ')
+                : 'Faculty',
+          },
+        )
+        .toList();
+    if (rows.isEmpty) return 0;
+    await _client.from('room_subjects').upsert(
+          rows,
+          onConflict: 'room_id,upper(course_code)',
+          ignoreDuplicates: true,
+        );
+    return rows.length;
   }
 }

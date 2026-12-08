@@ -12,6 +12,7 @@ import '../ui/features/chat/room_chat_screen.dart';
 import '../ui/features/customizer/theme_customizer_screen.dart';
 import '../ui/features/profile/avatar_customizer_screen.dart';
 import '../ui/features/tabs/tabs_shell.dart';
+import '../ui/features/timetable/timetable_screen.dart';
 import '../ui/features/updates/app_update_screen.dart';
 
 GoRouter createSamayRouter(AppController app) {
@@ -58,6 +59,10 @@ GoRouter createSamayRouter(AppController app) {
       GoRoute(
         path: '/attendance',
         builder: (_, _) => const AttendanceScreen(),
+      ),
+      GoRoute(
+        path: '/timetable',
+        builder: (_, _) => const TimetableScreen(),
       ),
       GoRoute(
         path: '/room-chat',

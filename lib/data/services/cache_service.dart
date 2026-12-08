@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../domain/models/academic_models.dart';
+import '../../domain/models/timetable_models.dart';
 import 'device_reliability_service.dart';
 
 class AuthVaultRecord {
@@ -86,6 +87,8 @@ class CachedAppSnapshot {
     required this.participants,
     required this.roomMembers,
     this.dmConversations = const [],
+    this.timetableMeta,
+    this.timetableSlots = const [],
     this.latestPatchUpdate,
     required this.savedAt,
   });
@@ -102,6 +105,8 @@ class CachedAppSnapshot {
   final List<RoomParticipant> participants;
   final List<RoomMember> roomMembers;
   final List<DmConversation> dmConversations;
+  final RoomTimetableMeta? timetableMeta;
+  final List<TimetableSlot> timetableSlots;
   final AppPatchUpdate? latestPatchUpdate;
   final int savedAt;
 
@@ -156,6 +161,17 @@ class CachedAppSnapshot {
                 (e) => DmConversation.fromJson(Map<String, dynamic>.from(e)),
               )
               .toList(),
+      timetableMeta: json['timetableMeta'] is Map<dynamic, dynamic>
+          ? RoomTimetableMeta.fromJson(
+              Map<String, dynamic>.from(
+                json['timetableMeta'] as Map<dynamic, dynamic>,
+              ),
+            )
+          : null,
+      timetableSlots: (json['timetableSlots'] as List<dynamic>? ?? const [])
+          .whereType<Map<dynamic, dynamic>>()
+          .map((e) => TimetableSlot.fromJson(Map<String, dynamic>.from(e)))
+          .toList(),
       latestPatchUpdate: json['latestPatchUpdate'] is Map<dynamic, dynamic>
           ? AppPatchUpdate.fromJson(
               Map<String, dynamic>.from(
@@ -180,6 +196,9 @@ class CachedAppSnapshot {
     'participants': participants.map((e) => e.toJson()).toList(),
     'roomMembers': roomMembers.map((e) => e.toJson()).toList(),
     'dmConversations': dmConversations.map((e) => e.toJson()).toList(),
+    if (timetableMeta != null) 'timetableMeta': timetableMeta!.toJson(),
+    if (timetableSlots.isNotEmpty)
+      'timetableSlots': timetableSlots.map((e) => e.toJson()).toList(),
     if (latestPatchUpdate != null)
       'latestPatchUpdate': latestPatchUpdate!.toJson(),
     'savedAt': savedAt,

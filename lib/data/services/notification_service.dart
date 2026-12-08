@@ -12,6 +12,7 @@ import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../../domain/models/academic_models.dart';
+import '../../domain/models/timetable_models.dart';
 import 'device_reliability_service.dart';
 
 class NotificationSoundOption {
@@ -578,6 +579,11 @@ class NotificationService {
     required ReminderPrefs prefs,
     String? userRoomId,
     UserRole role = UserRole.student,
+    RoomTimetableMeta? timetableMeta,
+    List<TimetableSlot> timetableSlots = const [],
+    String selectedBatch = 'ALL',
+    bool classReminderEnabled = false,
+    int classReminderMinutes = 10,
   }) async {
     if (kIsWeb) return 0;
     await initialize();
@@ -637,6 +643,49 @@ class NotificationService {
             body: '${d.title} closes in 15 minutes!',
             triggerAt: t15m,
             urgent: true,
+          ));
+        }
+      }
+    }
+
+    // Schedule pre-class reminders for the next 48 hours if enabled
+    if (classReminderEnabled &&
+        timetableMeta != null &&
+        timetableSlots.isNotEmpty) {
+      final nowDt = DateTime.now();
+      for (var dayOffset = 0; dayOffset <= 2; dayOffset++) {
+        final dayDate = DateTime(nowDt.year, nowDt.month, nowDt.day + dayOffset);
+        final weekday = dayDate.weekday;
+        if (weekday < 1 || weekday > 6) continue;
+        final daySlots = TimetableScheduleHelper.slotsForDay(
+          timetableSlots,
+          dayOfWeek: weekday,
+          selectedBatch: selectedBatch,
+        ).where((s) => !s.isCancelled);
+
+        for (final slot in daySlots) {
+          final timing = TimetableScheduleHelper.slotTiming(timetableMeta, slot);
+          final classStart = DateTime(
+            dayDate.year,
+            dayDate.month,
+            dayDate.day,
+            timing.startMinutes ~/ 60,
+            timing.startMinutes % 60,
+          );
+          final alertDt =
+              classStart.subtract(Duration(minutes: classReminderMinutes));
+          final triggerAt = alertDt.millisecondsSinceEpoch;
+          if (triggerAt <= nowMs + 30000) continue;
+          final roomTxt = slot.effectiveRoom(timetableMeta);
+          final facTxt =
+              slot.facultyName.isNotEmpty ? ' • ${slot.facultyName}' : '';
+          candidates.add((
+            id: 'tt:${slot.id}:${dayDate.day}'.hashCode & 0x7fffffff,
+            title: 'Class in ${classReminderMinutes}m • ${slot.courseCode.isNotEmpty ? slot.courseCode : slot.displayTitle}',
+            body:
+                '${slot.displayTitle}${roomTxt.isNotEmpty ? ' ($roomTxt)' : ''}$facTxt',
+            triggerAt: triggerAt,
+            urgent: false,
           ));
         }
       }

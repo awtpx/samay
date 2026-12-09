@@ -46,6 +46,7 @@ class _AdminScreenState extends State<AdminScreen> {
   final _roomUnivCtrl = TextEditingController();
   final _roomDeptCtrl = TextEditingController();
   final _roomSectionCtrl = TextEditingController();
+  final _roomClassTeacherCtrl = TextEditingController();
   final _semBadgeCtrl = TextEditingController(
     text: 'SEMESTER III • B.TECH CSE',
   );
@@ -55,6 +56,7 @@ class _AdminScreenState extends State<AdminScreen> {
   final _editRoomUnivCtrl = TextEditingController();
   final _editRoomDeptCtrl = TextEditingController();
   final _editRoomSectionCtrl = TextEditingController();
+  final _editRoomTeacherCtrl = TextEditingController();
   final _editRoomSemCtrl = TextEditingController();
   final _editRoomCodeCtrl = TextEditingController();
 
@@ -100,12 +102,14 @@ class _AdminScreenState extends State<AdminScreen> {
     _roomUnivCtrl.dispose();
     _roomDeptCtrl.dispose();
     _roomSectionCtrl.dispose();
+    _roomClassTeacherCtrl.dispose();
     _semBadgeCtrl.dispose();
     _secretCodeCtrl.dispose();
     _editRoomNameCtrl.dispose();
     _editRoomUnivCtrl.dispose();
     _editRoomDeptCtrl.dispose();
     _editRoomSectionCtrl.dispose();
+    _editRoomTeacherCtrl.dispose();
     _editRoomSemCtrl.dispose();
     _editRoomCodeCtrl.dispose();
     _subNameCtrl.dispose();
@@ -499,7 +503,7 @@ class _AdminScreenState extends State<AdminScreen> {
                 controller: _roomUnivCtrl,
                 decoration: const InputDecoration(
                   labelText: 'University / College',
-                  hintText: 'Christ (Deemed to be University)',
+                  hintText: 'e.g. University or Institute Name',
                 ),
               ),
               const SizedBox(height: 8),
@@ -507,7 +511,7 @@ class _AdminScreenState extends State<AdminScreen> {
                 controller: _roomDeptCtrl,
                 decoration: const InputDecoration(
                   labelText: 'Department',
-                  hintText: 'Department of Sciences & Humanities',
+                  hintText: 'e.g. Computer Science & Engineering',
                 ),
               ),
               const SizedBox(height: 8),
@@ -519,7 +523,7 @@ class _AdminScreenState extends State<AdminScreen> {
                       controller: _roomNameCtrl,
                       decoration: const InputDecoration(
                         labelText: 'Class / Room Name',
-                        hintText: '1BTPHY E',
+                        hintText: 'e.g. B.Tech CSE-A',
                       ),
                     ),
                   ),
@@ -529,11 +533,19 @@ class _AdminScreenState extends State<AdminScreen> {
                       controller: _roomSectionCtrl,
                       decoration: const InputDecoration(
                         labelText: 'Section',
-                        hintText: 'E (Batches E1, E2)',
+                        hintText: 'e.g. A (Batches A1, A2)',
                       ),
                     ),
                   ),
                 ],
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _roomClassTeacherCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Class Teacher',
+                  hintText: 'e.g. Prof. / Dr. Name',
+                ),
               ),
               const SizedBox(height: 8),
               TextField(
@@ -568,12 +580,14 @@ class _AdminScreenState extends State<AdminScreen> {
                     university: _roomUnivCtrl.text,
                     department: _roomDeptCtrl.text,
                     section: _roomSectionCtrl.text,
+                    classTeacher: _roomClassTeacherCtrl.text,
                   );
                   if (err == null) {
                     _roomNameCtrl.clear();
                     _roomUnivCtrl.clear();
                     _roomDeptCtrl.clear();
                     _roomSectionCtrl.clear();
+                    _roomClassTeacherCtrl.clear();
                     _secretCodeCtrl.clear();
                   }
                   _setFeedback(
@@ -589,6 +603,9 @@ class _AdminScreenState extends State<AdminScreen> {
         const SizedBox(height: 14),
         ...app.rooms.map((r) {
           final isEdit = _editingRoomId == r.id;
+          final effectiveTeacher = r.classTeacher.trim().isNotEmpty
+              ? r.classTeacher.trim()
+              : app.effectiveTimetableMetaForRoom(r.id).classTeacher.trim();
           return Container(
             margin: const EdgeInsets.only(bottom: 10),
             padding: const EdgeInsets.all(14),
@@ -615,7 +632,10 @@ class _AdminScreenState extends State<AdminScreen> {
                             ),
                           ),
                           Text(
-                            '${r.secretCode} • ${r.semesterBadge}',
+                            [
+                              r.secretCode,
+                              if (r.semesterBadge.isNotEmpty) r.semesterBadge,
+                            ].join(' • '),
                             style: app.fontStyle(
                               fontSize: 12,
                               color: tokens.inkMuted,
@@ -624,6 +644,14 @@ class _AdminScreenState extends State<AdminScreen> {
                           if (r.institutionLine.isNotEmpty)
                             Text(
                               r.institutionLine,
+                              style: app.fontStyle(
+                                fontSize: 11.5,
+                                color: tokens.inkSecondary,
+                              ),
+                            ),
+                          if (effectiveTeacher.isNotEmpty)
+                            Text(
+                              'Class Teacher: $effectiveTeacher',
                               style: app.fontStyle(
                                 fontSize: 11.5,
                                 color: tokens.inkSecondary,
@@ -643,6 +671,7 @@ class _AdminScreenState extends State<AdminScreen> {
                             _editRoomUnivCtrl.text = r.university;
                             _editRoomDeptCtrl.text = r.department;
                             _editRoomSectionCtrl.text = r.section;
+                            _editRoomTeacherCtrl.text = effectiveTeacher;
                             _editRoomSemCtrl.text = r.semesterBadge;
                             _editRoomCodeCtrl.text = r.secretCode;
                           }
@@ -702,6 +731,11 @@ class _AdminScreenState extends State<AdminScreen> {
                   ),
                   const SizedBox(height: 6),
                   TextField(
+                    controller: _editRoomTeacherCtrl,
+                    decoration: const InputDecoration(labelText: 'Class Teacher'),
+                  ),
+                  const SizedBox(height: 6),
+                  TextField(
                     controller: _editRoomSemCtrl,
                     decoration: const InputDecoration(labelText: 'Semester Badge'),
                   ),
@@ -721,6 +755,7 @@ class _AdminScreenState extends State<AdminScreen> {
                         university: _editRoomUnivCtrl.text,
                         department: _editRoomDeptCtrl.text,
                         section: _editRoomSectionCtrl.text,
+                        classTeacher: _editRoomTeacherCtrl.text,
                       );
                       if (err == null) setState(() => _editingRoomId = null);
                       _setFeedback(

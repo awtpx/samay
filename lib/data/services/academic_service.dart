@@ -205,6 +205,7 @@ class AcademicService {
     String university = '',
     String department = '',
     String section = '',
+    String classTeacher = '',
   }) async {
     final fullPayload = {
       'room_name': roomName.trim(),
@@ -214,6 +215,7 @@ class AcademicService {
       'university': university.trim(),
       'department': department.trim(),
       'section': section.trim().toUpperCase(),
+      'class_teacher': classTeacher.trim(),
     };
     try {
       final row = await _client
@@ -224,16 +226,29 @@ class AcademicService {
       return ClassRoom.fromJson(Map<String, dynamic>.from(row));
     } catch (err) {
       if (!isSchemaMissingError(err)) rethrow;
-      final fallback = Map<String, dynamic>.from(fullPayload)
-        ..remove('university')
-        ..remove('department')
-        ..remove('section');
-      final row = await _client
-          .from('class_rooms')
-          .insert(fallback)
-          .select()
-          .single();
-      return ClassRoom.fromJson(Map<String, dynamic>.from(row));
+      // Fallback if upgrade_v30 (class_teacher) or upgrade_v29 columns aren't applied yet
+      final fallbackNoTeacher = Map<String, dynamic>.from(fullPayload)
+        ..remove('class_teacher');
+      try {
+        final row = await _client
+            .from('class_rooms')
+            .insert(fallbackNoTeacher)
+            .select()
+            .single();
+        return ClassRoom.fromJson(Map<String, dynamic>.from(row));
+      } catch (err2) {
+        if (!isSchemaMissingError(err2)) rethrow;
+        final legacyFallback = Map<String, dynamic>.from(fallbackNoTeacher)
+          ..remove('university')
+          ..remove('department')
+          ..remove('section');
+        final row = await _client
+            .from('class_rooms')
+            .insert(legacyFallback)
+            .select()
+            .single();
+        return ClassRoom.fromJson(Map<String, dynamic>.from(row));
+      }
     }
   }
 
@@ -256,6 +271,7 @@ class AcademicService {
     String? university,
     String? department,
     String? section,
+    String? classTeacher,
   }) async {
     final patch = <String, dynamic>{
       'secret_code': secretCode.trim().toUpperCase(),
@@ -266,6 +282,7 @@ class AcademicService {
       if (university != null) 'university': university.trim(),
       if (department != null) 'department': department.trim(),
       if (section != null) 'section': section.trim().toUpperCase(),
+      if (classTeacher != null) 'class_teacher': classTeacher.trim(),
     };
     try {
       final row = await _client
@@ -277,17 +294,30 @@ class AcademicService {
       return ClassRoom.fromJson(Map<String, dynamic>.from(row));
     } catch (err) {
       if (!isSchemaMissingError(err)) rethrow;
-      final fallback = Map<String, dynamic>.from(patch)
-        ..remove('university')
-        ..remove('department')
-        ..remove('section');
-      final row = await _client
-          .from('class_rooms')
-          .update(fallback)
-          .eq('id', roomId)
-          .select()
-          .single();
-      return ClassRoom.fromJson(Map<String, dynamic>.from(row));
+      final fallbackNoTeacher = Map<String, dynamic>.from(patch)
+        ..remove('class_teacher');
+      try {
+        final row = await _client
+            .from('class_rooms')
+            .update(fallbackNoTeacher)
+            .eq('id', roomId)
+            .select()
+            .single();
+        return ClassRoom.fromJson(Map<String, dynamic>.from(row));
+      } catch (err2) {
+        if (!isSchemaMissingError(err2)) rethrow;
+        final legacyFallback = Map<String, dynamic>.from(fallbackNoTeacher)
+          ..remove('university')
+          ..remove('department')
+          ..remove('section');
+        final row = await _client
+            .from('class_rooms')
+            .update(legacyFallback)
+            .eq('id', roomId)
+            .select()
+            .single();
+        return ClassRoom.fromJson(Map<String, dynamic>.from(row));
+      }
     }
   }
 

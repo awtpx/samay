@@ -114,7 +114,7 @@ class TimetablePeriodDef {
         sortOrder: sortOrder ?? this.sortOrder,
       );
 
-  static const List<TimetablePeriodDef> christDefaults = [
+  static const List<TimetablePeriodDef> standardDefaults = [
     TimetablePeriodDef(
       periodNumber: 1,
       label: 'Period 1',
@@ -171,13 +171,13 @@ class TimetablePeriodDef {
 class RoomTimetableMeta {
   const RoomTimetableMeta({
     required this.roomId,
-    this.semesterLabel = '2026-27 (EVEN SEM)',
+    this.semesterLabel = '',
     this.departmentName = '',
     this.classTeacher = '',
     this.defaultRoomNo = '',
-    this.batches = const ['E1', 'E2'],
+    this.batches = const ['B1', 'B2'],
     this.workingDays = const [1, 2, 3, 4, 5, 6],
-    this.periodDefinitions = TimetablePeriodDef.christDefaults,
+    this.periodDefinitions = TimetablePeriodDef.standardDefaults,
     this.sourceImageUrl,
     this.updatedAt,
   });
@@ -195,14 +195,59 @@ class RoomTimetableMeta {
 
   factory RoomTimetableMeta.forRoom(ClassRoom room) => RoomTimetableMeta(
         roomId: room.id,
-        semesterLabel: room.semesterBadge.isNotEmpty
-            ? room.semesterBadge
-            : '2026-27 (EVEN SEM)',
+        semesterLabel: room.semesterBadge,
         departmentName: room.institutionLine.isNotEmpty
             ? room.institutionLine
             : room.roomName,
+        classTeacher: room.classTeacher.trim(),
         batches: room.defaultBatchesFromSection,
       );
+
+  /// Validates a single start/end clock range and catches AM/PM mixups
+  /// (for example 11:00 AM - 11:55 PM instead of 11:00 AM - 11:55 AM).
+  static String? validatePeriodTiming(
+    String startTime,
+    String endTime, {
+    String label = 'Period',
+  }) {
+    final startMin = TimetablePeriodDef._parseHhMm(startTime);
+    final endMin = TimetablePeriodDef._parseHhMm(endTime);
+    if (startMin == null || endMin == null) {
+      return 'Invalid clock time format for $label.';
+    }
+    if (endMin <= startMin) {
+      return '$label end time (${TimetablePeriodDef.format12Hour(endTime)}) must be after start time (${TimetablePeriodDef.format12Hour(startTime)}).';
+    }
+    final duration = endMin - startMin;
+    if (duration > 240) {
+      return '$label spans ${(duration / 60).toStringAsFixed(1)} hrs (${TimetablePeriodDef.format12Hour(startTime)} – ${TimetablePeriodDef.format12Hour(endTime)}). Check AM/PM on the end time.';
+    }
+    return null;
+  }
+
+  /// Validates all period/break rows for valid ranges and non-overlapping times.
+  static String? validateEntries(List<TimetablePeriodDef> entries) {
+    for (final entry in entries) {
+      final name = entry.isBreak ? entry.label : 'Period ${entry.periodNumber}';
+      final err = validatePeriodTiming(
+        entry.startTime,
+        entry.endTime,
+        label: name,
+      );
+      if (err != null) return err;
+    }
+    final sorted = rebuildSortedEntries(entries);
+    for (var i = 1; i < sorted.length; i++) {
+      final prev = sorted[i - 1];
+      final curr = sorted[i];
+      if (curr.startMinutes < prev.endMinutes) {
+        final prevName = prev.isBreak ? prev.label : 'Period ${prev.periodNumber}';
+        final currName = curr.isBreak ? curr.label : 'Period ${curr.periodNumber}';
+        return '$currName (${TimetablePeriodDef.format12Hour(curr.startTime)}) overlaps with $prevName ending at ${TimetablePeriodDef.format12Hour(prev.endTime)}.';
+      }
+    }
+    return null;
+  }
 
   List<int> get normalizedWorkingDays {
     final clean = workingDays.where((d) => d >= 1 && d <= 6).toSet().toList()
@@ -380,7 +425,7 @@ class RoomTimetableMeta {
       roomId: json['room_id']?.toString() ?? json['roomId']?.toString() ?? '',
       semesterLabel: json['semester_label']?.toString() ??
           json['semesterLabel']?.toString() ??
-          '2026-27 (EVEN SEM)',
+          '',
       departmentName: json['department_name']?.toString() ??
           json['departmentName']?.toString() ??
           '',
@@ -390,10 +435,10 @@ class RoomTimetableMeta {
       defaultRoomNo: json['default_room_no']?.toString() ??
           json['defaultRoomNo']?.toString() ??
           '',
-      batches: batches.isEmpty ? const ['E1', 'E2'] : batches,
+      batches: batches.isEmpty ? const ['B1', 'B2'] : batches,
       workingDays: days.isEmpty ? const [1, 2, 3, 4, 5, 6] : (days..sort()),
       periodDefinitions:
-          defs.isEmpty ? TimetablePeriodDef.christDefaults : defs,
+          defs.isEmpty ? TimetablePeriodDef.standardDefaults : defs,
       sourceImageUrl: json['source_image_url']?.toString() ??
           json['sourceImageUrl']?.toString(),
       updatedAt:
@@ -743,17 +788,35 @@ class TimetableScheduleHelper {
         selectedBatch: selectedBatch,
       ).where((s) => !s.isCancelled).toList();
 
+      var bestStartMinutes = -1;
+      var bestDurationMinutes = 999999;
+      int? earliestNextStart;
+
       for (final slot in todaySlots) {
         final timing = slotTiming(meta, slot);
+        if (timing.endMinutes <= timing.startMinutes) continue;
+        final slotDuration = (timing.endMinutes - timing.startMinutes).clamp(1, 1440);
+
         if (nowMinutes >= timing.startMinutes &&
             nowMinutes < timing.endMinutes) {
-          currentSlot ??= slot;
-          final total = (timing.endMinutes - timing.startMinutes).clamp(1, 600);
-          minsRem = (timing.endMinutes - nowMinutes).clamp(0, total);
-          progress = ((nowMinutes - timing.startMinutes) / total).clamp(0.0, 1.0);
+          final isBetterMatch = currentSlot == null ||
+              timing.startMinutes > bestStartMinutes ||
+              (timing.startMinutes == bestStartMinutes &&
+                  slotDuration < bestDurationMinutes);
+          if (isBetterMatch) {
+            currentSlot = slot;
+            bestStartMinutes = timing.startMinutes;
+            bestDurationMinutes = slotDuration;
+            minsRem = (timing.endMinutes - nowMinutes).clamp(0, slotDuration);
+            progress =
+                ((nowMinutes - timing.startMinutes) / slotDuration).clamp(0.0, 1.0);
+          }
         } else if (timing.startMinutes > nowMinutes) {
-          nextToday ??= slot;
-          minsUntil ??= timing.startMinutes - nowMinutes;
+          if (earliestNextStart == null || timing.startMinutes < earliestNextStart) {
+            nextToday = slot;
+            earliestNextStart = timing.startMinutes;
+            minsUntil = timing.startMinutes - nowMinutes;
+          }
         }
       }
     }

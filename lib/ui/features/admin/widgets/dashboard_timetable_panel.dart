@@ -87,7 +87,9 @@ class _DashboardTimetablePanelState extends State<DashboardTimetablePanel> {
     final saved = await showDialog<RoomTimetableMeta>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) => AlertDialog(
+        builder: (ctx, setModalState) {
+          final validationError = RoomTimetableMeta.validateEntries(entries);
+          return AlertDialog(
           backgroundColor: tokens.surface,
           title: Text(
             'Schedule Structure & Bell Timings',
@@ -108,7 +110,7 @@ class _DashboardTimetablePanelState extends State<DashboardTimetablePanel> {
                     controller: semCtrl,
                     decoration: const InputDecoration(
                       labelText: 'Academic Term / Semester',
-                      hintText: '2026-27 (EVEN SEM)',
+                      hintText: 'e.g. 2026-27 (Sem II)',
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -389,6 +391,27 @@ class _DashboardTimetablePanelState extends State<DashboardTimetablePanel> {
                       ),
                     );
                   }),
+                  if (validationError != null) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: tokens.urgentStatus.bg,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: tokens.urgentStatus.text.withValues(alpha: 0.35),
+                        ),
+                      ),
+                      child: Text(
+                        validationError,
+                        style: app.fontStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: tokens.urgentStatus.text,
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -399,34 +422,38 @@ class _DashboardTimetablePanelState extends State<DashboardTimetablePanel> {
               child: const Text('Cancel'),
             ),
             FilledButton(
-              onPressed: () {
-                final nextBatches = batchesCtrl.text
-                    .split(',')
-                    .map((e) => e.trim().toUpperCase())
-                    .where((e) => e.isNotEmpty)
-                    .toList();
-                Navigator.of(ctx).pop(
-                  meta.copyWith(
-                    semesterLabel: semCtrl.text.trim(),
-                    departmentName: deptCtrl.text.trim(),
-                    classTeacher: teacherCtrl.text.trim(),
-                    defaultRoomNo: roomCtrl.text.trim(),
-                    batches: nextBatches.isEmpty
-                        ? (room?.defaultBatchesFromSection ?? const ['E1', 'E2'])
-                        : nextBatches,
-                    workingDays: workingDays,
-                    periodDefinitions:
-                        RoomTimetableMeta.rebuildSortedEntries(entries),
-                    sourceImageUrl: imgCtrl.text.trim().isEmpty
-                        ? null
-                        : imgCtrl.text.trim(),
-                  ),
-                );
-              },
+              onPressed: validationError != null
+                  ? null
+                  : () {
+                      final nextBatches = batchesCtrl.text
+                          .split(',')
+                          .map((e) => e.trim().toUpperCase())
+                          .where((e) => e.isNotEmpty)
+                          .toList();
+                      Navigator.of(ctx).pop(
+                        meta.copyWith(
+                          semesterLabel: semCtrl.text.trim(),
+                          departmentName: deptCtrl.text.trim(),
+                          classTeacher: teacherCtrl.text.trim(),
+                          defaultRoomNo: roomCtrl.text.trim(),
+                          batches: nextBatches.isEmpty
+                              ? (room?.defaultBatchesFromSection ??
+                                  const ['B1', 'B2'])
+                              : nextBatches,
+                          workingDays: workingDays,
+                          periodDefinitions:
+                              RoomTimetableMeta.rebuildSortedEntries(entries),
+                          sourceImageUrl: imgCtrl.text.trim().isEmpty
+                              ? null
+                              : imgCtrl.text.trim(),
+                        ),
+                      );
+                    },
               child: const Text('Save Schedule'),
             ),
           ],
-        ),
+        );
+        },
       ),
     );
 
@@ -464,9 +491,11 @@ class _DashboardTimetablePanelState extends State<DashboardTimetablePanel> {
     final activeDays = workingMeta.normalizedWorkingDays;
     var day = existing?.dayOfWeek ??
         (activeDays.contains(_day) ? _day : activeDays.first);
+    final dayOptions = {...activeDays, day}.toList()..sort();
     var startPeriod = existing?.startPeriod ??
         (workingMeta.teachingPeriods.firstOrNull?.periodNumber ?? 1);
-    var span = existing?.periodSpan ?? 1;
+    var span = (existing?.periodSpan ?? 1).clamp(1, 8);
+    final spanOptions = {1, 2, 3, 4, span}.toList()..sort();
     var batch = existing?.batch ?? 'ALL';
     var kind = existing?.slotKind ?? TimetableSlotKind.lecture;
     var isCancelled = existing?.isCancelled ?? false;
@@ -495,6 +524,20 @@ class _DashboardTimetablePanelState extends State<DashboardTimetablePanel> {
               periods.isNotEmpty) {
             startPeriod = periods.first.periodNumber;
           }
+          final slotTimingError = RoomTimetableMeta.validatePeriodTiming(
+                periodStartTime,
+                periodEndTime,
+                label: 'Period $startPeriod',
+              ) ??
+              RoomTimetableMeta.validateEntries(
+                workingMeta
+                    .withUpdatedPeriodTiming(
+                      startPeriod,
+                      startTime: periodStartTime,
+                      endTime: periodEndTime,
+                    )
+                    .periodDefinitions,
+              );
 
           return AlertDialog(
             backgroundColor: tokens.surface,
@@ -519,7 +562,7 @@ class _DashboardTimetablePanelState extends State<DashboardTimetablePanel> {
                           child: DropdownButtonFormField<int>(
                             initialValue: day,
                             decoration: const InputDecoration(labelText: 'Day'),
-                            items: activeDays
+                            items: dayOptions
                                 .map(
                                   (d) => DropdownMenuItem(
                                     value: d,
@@ -664,6 +707,29 @@ class _DashboardTimetablePanelState extends State<DashboardTimetablePanel> {
                         ],
                       ),
                     ),
+                    if (slotTimingError != null) ...[
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: tokens.urgentStatus.bg,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: tokens.urgentStatus.text.withValues(
+                              alpha: 0.35,
+                            ),
+                          ),
+                        ),
+                        child: Text(
+                          slotTimingError,
+                          style: app.fontStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: tokens.urgentStatus.text,
+                          ),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 8),
                     Row(
                       children: [
@@ -673,21 +739,20 @@ class _DashboardTimetablePanelState extends State<DashboardTimetablePanel> {
                             decoration: const InputDecoration(
                               labelText: 'Span',
                             ),
-                            items: const [
-                              DropdownMenuItem(value: 1, child: Text('1 Period')),
-                              DropdownMenuItem(
-                                value: 2,
-                                child: Text('2 Periods (Lab)'),
-                              ),
-                              DropdownMenuItem(
-                                value: 3,
-                                child: Text('3 Periods'),
-                              ),
-                              DropdownMenuItem(
-                                value: 4,
-                                child: Text('4 Periods'),
-                              ),
-                            ],
+                            items: spanOptions
+                                .map(
+                                  (s) => DropdownMenuItem(
+                                    value: s,
+                                    child: Text(
+                                      s == 1
+                                          ? '1 Period'
+                                          : (s == 2
+                                              ? '2 Periods (Lab)'
+                                              : '$s Periods'),
+                                    ),
+                                  ),
+                                )
+                                .toList(),
                             onChanged: (v) {
                               if (v != null) {
                                 setModalState(() {
@@ -775,7 +840,7 @@ class _DashboardTimetablePanelState extends State<DashboardTimetablePanel> {
                       controller: codeCtrl,
                       decoration: const InputDecoration(
                         labelText: 'Course Code',
-                        hintText: 'PH 232P',
+                        hintText: 'e.g. CS 101',
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -783,7 +848,7 @@ class _DashboardTimetablePanelState extends State<DashboardTimetablePanel> {
                       controller: nameCtrl,
                       decoration: const InputDecoration(
                         labelText: 'Subject / Activity Name',
-                        hintText: 'PHYSICS / Placement Training',
+                        hintText: 'e.g. Subject / Lab Name',
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -791,7 +856,7 @@ class _DashboardTimetablePanelState extends State<DashboardTimetablePanel> {
                       controller: facCtrl,
                       decoration: const InputDecoration(
                         labelText: 'Faculty Name(s)',
-                        hintText: 'Dr. Tanujit Biswas',
+                        hintText: 'e.g. Faculty Name',
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -827,35 +892,37 @@ class _DashboardTimetablePanelState extends State<DashboardTimetablePanel> {
                 child: const Text('Cancel'),
               ),
               FilledButton(
-                onPressed: () {
-                  if (nameCtrl.text.trim().isEmpty &&
-                      codeCtrl.text.trim().isEmpty) {
-                    return;
-                  }
-                  Navigator.of(ctx).pop((
-                    slot: TimetableSlot(
-                      id: existing?.id ?? '',
-                      roomId: roomId,
-                      dayOfWeek: day,
-                      startPeriod: startPeriod,
-                      periodSpan: span,
-                      batch: batch,
-                      slotKind: kind,
-                      courseCode: codeCtrl.text.trim().toUpperCase(),
-                      courseName: nameCtrl.text.trim(),
-                      facultyName: facCtrl.text.trim(),
-                      roomOverride: roomCtrl.text.trim(),
-                      notes: notesCtrl.text.trim(),
-                      isCancelled: isCancelled,
-                    ),
-                    meta: workingMeta.withUpdatedPeriodTiming(
-                      startPeriod,
-                      startTime: periodStartTime,
-                      endTime: periodEndTime,
-                    ),
-                    saveMeta: timingEdited,
-                  ));
-                },
+                onPressed: slotTimingError != null
+                    ? null
+                    : () {
+                        if (nameCtrl.text.trim().isEmpty &&
+                            codeCtrl.text.trim().isEmpty) {
+                          return;
+                        }
+                        Navigator.of(ctx).pop((
+                          slot: TimetableSlot(
+                            id: existing?.id ?? '',
+                            roomId: roomId,
+                            dayOfWeek: day,
+                            startPeriod: startPeriod,
+                            periodSpan: span,
+                            batch: batch,
+                            slotKind: kind,
+                            courseCode: codeCtrl.text.trim().toUpperCase(),
+                            courseName: nameCtrl.text.trim(),
+                            facultyName: facCtrl.text.trim(),
+                            roomOverride: roomCtrl.text.trim(),
+                            notes: notesCtrl.text.trim(),
+                            isCancelled: isCancelled,
+                          ),
+                          meta: workingMeta.withUpdatedPeriodTiming(
+                            startPeriod,
+                            startTime: periodStartTime,
+                            endTime: periodEndTime,
+                          ),
+                          saveMeta: timingEdited,
+                        ));
+                      },
                 child: const Text('Save Slot'),
               ),
             ],

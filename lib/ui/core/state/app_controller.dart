@@ -1265,6 +1265,24 @@ class AppController extends ChangeNotifier {
       final saved = await _academic.upsertRoomTimetableMeta(meta, updatedBy: uid);
       _timetableMetaByRoom[rid] = saved;
       _timetableSchemaReady = true;
+      if (_role == UserRole.admin) {
+        final roomIdx = _rooms.indexWhere((r) => r.id == rid);
+        if (roomIdx != -1) {
+          final existingRoom = _rooms[roomIdx];
+          final nextTeacher = saved.classTeacher.trim();
+          if (existingRoom.classTeacher.trim() != nextTeacher) {
+            try {
+              final updatedRoom = await _academic.updateRoomDetails(
+                roomId: rid,
+                secretCode: existingRoom.secretCode,
+                classTeacher: nextTeacher,
+              );
+              _rooms =
+                  _rooms.map((r) => r.id == rid ? updatedRoom : r).toList();
+            } catch (_) {}
+          }
+        }
+      }
       notifyListeners();
       if (uid != null) await _writeSnapshotToCache(uid);
       if (rid == _activeStudentRoomId) {
@@ -1908,6 +1926,7 @@ class AppController extends ChangeNotifier {
     String university = '',
     String department = '',
     String section = '',
+    String classTeacher = '',
   }) async {
     final uid = _session?.user.id;
     if (uid == null) return 'Sign in required.';
@@ -1920,10 +1939,17 @@ class AppController extends ChangeNotifier {
         university: university,
         department: department,
         section: section,
+        classTeacher: classTeacher,
       );
-      // Pre-initialize clean section-aware timetable config for the new class room
+      // Pre-initialize clean section-aware timetable config with room's real Class Teacher
       try {
-        final initialMeta = RoomTimetableMeta.forRoom(created);
+        final initialMeta = RoomTimetableMeta.forRoom(
+          created,
+        ).copyWith(
+          classTeacher: classTeacher.trim().isNotEmpty
+              ? classTeacher.trim()
+              : created.classTeacher.trim(),
+        );
         final savedMeta = await _academic.upsertRoomTimetableMeta(
           initialMeta,
           updatedBy: uid,
@@ -1956,8 +1982,14 @@ class AppController extends ChangeNotifier {
     String? university,
     String? department,
     String? section,
+    String? classTeacher,
   }) async {
     try {
+      final uid = _session?.user.id;
+      final previousRoom = _rooms.cast<ClassRoom?>().firstWhere(
+            (r) => r?.id == roomId,
+            orElse: () => null,
+          );
       final updated = await _academic.updateRoomDetails(
         roomId: roomId,
         secretCode: secretCode,
@@ -1966,8 +1998,43 @@ class AppController extends ChangeNotifier {
         university: university,
         department: department,
         section: section,
+        classTeacher: classTeacher,
       );
       _rooms = _rooms.map((r) => r.id == roomId ? updated : r).toList();
+
+      // Keep the room's timetable metadata synced with room details & class teacher
+      try {
+        final remoteTt = _timetableMetaByRoom[roomId] ??
+            (await _academic.fetchRoomTimetable(roomId)).meta;
+        final baseMeta = remoteTt ?? RoomTimetableMeta.forRoom(updated);
+        final nextTeacher = classTeacher != null
+            ? classTeacher.trim()
+            : (updated.classTeacher.isNotEmpty
+                ? updated.classTeacher
+                : baseMeta.classTeacher);
+        final sectionChanged = section != null &&
+            previousRoom != null &&
+            previousRoom.section.trim().toUpperCase() !=
+                updated.section.trim().toUpperCase();
+        final syncedMeta = baseMeta.copyWith(
+          semesterLabel: updated.semesterBadge.isNotEmpty
+              ? updated.semesterBadge
+              : baseMeta.semesterLabel,
+          departmentName: updated.institutionLine.isNotEmpty
+              ? updated.institutionLine
+              : updated.roomName,
+          classTeacher: nextTeacher,
+          batches: (sectionChanged || remoteTt == null)
+              ? updated.defaultBatchesFromSection
+              : baseMeta.batches,
+        );
+        final savedMeta = await _academic.upsertRoomTimetableMeta(
+          syncedMeta,
+          updatedBy: uid,
+        );
+        _timetableMetaByRoom[roomId] = savedMeta;
+      } catch (_) {}
+
       await refreshRemoteData();
       return null;
     } catch (err) {

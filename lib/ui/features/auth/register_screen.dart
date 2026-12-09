@@ -385,7 +385,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      '${_verifiedRoom!.roomName} • ${_verifiedRoom!.semesterBadge}',
+                                      [
+                                        _verifiedRoom!.roomName,
+                                        if (_verifiedRoom!.semesterBadge.isNotEmpty)
+                                          _verifiedRoom!.semesterBadge,
+                                      ].join(' • '),
                                       style: app.fontStyle(
                                         fontSize: 12,
                                         fontWeight: FontWeight.w600,
@@ -395,6 +399,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                     if (_verifiedRoom!.institutionLine.isNotEmpty)
                                       Text(
                                         _verifiedRoom!.institutionLine,
+                                        style: app.fontStyle(
+                                          fontSize: 11,
+                                          color: tokens.completedStatus.text,
+                                        ),
+                                      ),
+                                    if (_verifiedRoom!.classTeacher.isNotEmpty)
+                                      Text(
+                                        'Class Teacher: ${_verifiedRoom!.classTeacher}',
                                         style: app.fontStyle(
                                           fontSize: 11,
                                           color: tokens.completedStatus.text,

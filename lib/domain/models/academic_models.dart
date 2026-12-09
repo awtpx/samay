@@ -401,6 +401,7 @@ class ClassRoom {
     this.university = '',
     this.department = '',
     this.section = '',
+    this.classTeacher = '',
   });
 
   final String id;
@@ -411,11 +412,12 @@ class ClassRoom {
   final String university;
   final String department;
   final String section;
+  final String classTeacher;
 
   /// Generates default split lab batches from section (e.g., "E" -> ["E1", "E2"]).
   List<String> get defaultBatchesFromSection {
     final clean = section.trim().toUpperCase();
-    if (clean.isEmpty) return const ['E1', 'E2'];
+    if (clean.isEmpty) return const ['B1', 'B2'];
     if (clean.length <= 3) return ['${clean}1', '${clean}2'];
     return const ['B1', 'B2'];
   }
@@ -435,7 +437,7 @@ class ClassRoom {
     semesterBadge:
         json['semester_badge']?.toString() ??
         json['semesterBadge']?.toString() ??
-        'SEMESTER III • B.TECH CSE',
+        '',
     secretCode:
         json['secret_code']?.toString() ?? json['secretCode']?.toString() ?? '',
     createdAt:
@@ -443,6 +445,10 @@ class ClassRoom {
     university: json['university']?.toString() ?? '',
     department: json['department']?.toString() ?? '',
     section: json['section']?.toString() ?? '',
+    classTeacher:
+        json['class_teacher']?.toString() ??
+        json['classTeacher']?.toString() ??
+        '',
   );
 
   Map<String, dynamic> toJson() => {
@@ -454,6 +460,7 @@ class ClassRoom {
     if (university.isNotEmpty) 'university': university,
     if (department.isNotEmpty) 'department': department,
     if (section.isNotEmpty) 'section': section,
+    if (classTeacher.isNotEmpty) 'classTeacher': classTeacher,
   };
 }
 

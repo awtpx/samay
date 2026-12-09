@@ -490,9 +490,8 @@ class _TimetableScreenState extends State<TimetableScreen> {
       return dt.weekday == _selectedDay && diff >= 0 && diff <= 7;
     }).toList();
 
-    final lunchEntry = meta.orderedEntries
-        .cast<TimetablePeriodDef?>()
-        .firstWhere((p) => p?.isBreak == true, orElse: () => null);
+    final breakEntries =
+        meta.orderedEntries.where((p) => p.isBreak).toList();
 
     return Column(
       children: [
@@ -610,12 +609,12 @@ class _TimetableScreenState extends State<TimetableScreen> {
                     ),
                   )
                 else ...[
-                  ..._buildTimelineWithLunch(
+                  ..._buildTimelineWithBreaks(
                     app,
                     tokens,
                     meta,
                     daySlots,
-                    lunchEntry,
+                    breakEntries,
                     attSnap,
                     isToday: now.weekday == _selectedDay,
                   ),
@@ -673,27 +672,26 @@ class _TimetableScreenState extends State<TimetableScreen> {
     );
   }
 
-  List<Widget> _buildTimelineWithLunch(
+  List<Widget> _buildTimelineWithBreaks(
     AppController app,
     AppThemeTokens tokens,
     RoomTimetableMeta meta,
     List<TimetableSlot> daySlots,
-    TimetablePeriodDef? lunchEntry,
+    List<TimetablePeriodDef> breakEntries,
     AttendanceSnapshot? attSnap, {
     required bool isToday,
   }) {
     final now = DateTime.now();
     final nowMinutes = now.hour * 60 + now.minute;
     final widgets = <Widget>[];
-    var insertedLunch = false;
+    var nextBreakIdx = 0;
 
     for (final slot in daySlots) {
       final timing = TimetableScheduleHelper.slotTiming(meta, slot);
-      if (lunchEntry != null &&
-          !insertedLunch &&
-          timing.startMinutes >= lunchEntry.startMinutes) {
-        insertedLunch = true;
-        widgets.add(_buildLunchDivider(app, tokens, lunchEntry));
+      while (nextBreakIdx < breakEntries.length &&
+          timing.startMinutes >= breakEntries[nextBreakIdx].startMinutes) {
+        widgets.add(_buildLunchDivider(app, tokens, breakEntries[nextBreakIdx]));
+        nextBreakIdx++;
       }
 
       final isLive = isToday &&
@@ -892,8 +890,13 @@ class _TimetableScreenState extends State<TimetableScreen> {
       );
     }
 
-    if (lunchEntry != null && !insertedLunch && daySlots.length >= 3) {
-      widgets.add(_buildLunchDivider(app, tokens, lunchEntry));
+    while (nextBreakIdx < breakEntries.length && daySlots.length >= 3) {
+      final remaining = breakEntries[nextBreakIdx];
+      final lastTiming = TimetableScheduleHelper.slotTiming(meta, daySlots.last);
+      if (remaining.startMinutes <= lastTiming.endMinutes + 60) {
+        widgets.add(_buildLunchDivider(app, tokens, remaining));
+      }
+      nextBreakIdx++;
     }
     return widgets;
   }

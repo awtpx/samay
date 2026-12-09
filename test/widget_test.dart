@@ -1288,11 +1288,11 @@ void main() {
     RoomTimetableMeta buildTestMeta(String roomId) => RoomTimetableMeta(
           roomId: roomId,
           semesterLabel: '2026-27 (EVEN SEM)',
-          departmentName: 'Department of Sciences and Humanities',
-          classTeacher: 'Dr. Tanujit Biswas',
-          defaultRoomNo: 'Block II • Room 204',
+          departmentName: 'Department of Computer Science',
+          classTeacher: 'Dr. A. Nair',
+          defaultRoomNo: 'Room 204',
           batches: const ['E1', 'E2'],
-          periodDefinitions: TimetablePeriodDef.christDefaults,
+          periodDefinitions: TimetablePeriodDef.standardDefaults,
         );
 
     List<TimetableSlot> buildTestSlots(String roomId) => [
@@ -1316,7 +1316,7 @@ void main() {
             startPeriod: 3,
             courseCode: 'PH 232P',
             courseName: 'PHYSICS',
-            facultyName: 'Dr. Tanujit Biswas',
+            facultyName: 'Dr. A. Nair',
           ),
           TimetableSlot(
             id: 'slot-mon-5',
@@ -1380,7 +1380,7 @@ void main() {
             slotKind: TimetableSlotKind.lab,
             courseCode: 'EE 233P',
             courseName: 'BASICS ELECTRICAL LAB',
-            facultyName: 'Dr. Tanujit Biswas & Dr. Aparna S',
+            facultyName: 'Dr. A. Nair & Dr. Aparna S',
           ),
           TimetableSlot(
             id: 'slot-fri-3-e2',
@@ -1548,19 +1548,24 @@ void main() {
 
     test('Production multi-room hierarchy, section batches, dynamic periods & 5-day schedules work accurately', () {
       final roomE = ClassRoom.fromJson({
-        'id': 'r-christ-e',
-        'room_name': '1BTPHY E',
+        'id': 'r-sec-e',
+        'room_name': 'CSE E',
         'semester_badge': '2026-27 EVEN SEM',
-        'secret_code': 'PHY-E',
-        'university': 'Christ University',
-        'department': 'Sciences & Humanities',
+        'secret_code': 'CSE-E',
+        'university': 'Sample University',
+        'department': 'Computer Science',
         'section': 'e',
+        'class_teacher': 'Prof. Meera Rao',
       });
       expect(roomE.defaultBatchesFromSection, ['E1', 'E2']);
+      expect(roomE.classTeacher, 'Prof. Meera Rao');
       expect(
         roomE.institutionLine,
-        'Christ University • Sciences & Humanities • Section E',
+        'Sample University • Computer Science • Section E',
       );
+      final inheritedMeta = RoomTimetableMeta.forRoom(roomE);
+      expect(inheritedMeta.classTeacher, 'Prof. Meera Rao');
+      expect(inheritedMeta.batches, ['E1', 'E2']);
 
       final metaA = RoomTimetableMeta(
         roomId: 'r-other-college',
@@ -1658,8 +1663,67 @@ void main() {
       expect(find.text('University / College'), findsOneWidget);
       expect(find.text('Department'), findsOneWidget);
       expect(find.text('Section'), findsOneWidget);
+      expect(find.text('Class Teacher'), findsOneWidget);
       expect(tester.takeException(), isNull);
       ctrl.dispose();
+    });
+
+    test('Period timing validator catches AM/PM mixups, overlaps, and resolveLiveStatus advances cleanly past Period 3', () {
+      final amPmError = RoomTimetableMeta.validatePeriodTiming(
+        '11:00',
+        '23:55',
+        label: 'Period 3',
+      );
+      expect(amPmError, contains('Check AM/PM'));
+
+      final reversedError = RoomTimetableMeta.validatePeriodTiming(
+        '12:00',
+        '11:00',
+        label: 'Period 4',
+      );
+      expect(reversedError, contains('must be after start time'));
+
+      final brokenMeta = const RoomTimetableMeta(roomId: 'r-overlap')
+          .withUpdatedPeriodTiming(3, startTime: '11:00', endTime: '23:55');
+      expect(
+        RoomTimetableMeta.validateEntries(brokenMeta.periodDefinitions),
+        isNotNull,
+      );
+
+      // Even if a stored period mistakenly had endTime 23:55, Period 4 (starting 12:00) takes precedence after 12:00
+      final slots = [
+        const TimetableSlot(
+          id: 'p3',
+          roomId: 'r-overlap',
+          dayOfWeek: 3,
+          startPeriod: 3,
+          courseCode: 'MA231',
+          courseName: 'Mathematics II',
+        ),
+        const TimetableSlot(
+          id: 'p4',
+          roomId: 'r-overlap',
+          dayOfWeek: 3,
+          startPeriod: 4,
+          courseCode: 'PH232P',
+          courseName: 'Physics',
+        ),
+        const TimetableSlot(
+          id: 'p5',
+          roomId: 'r-overlap',
+          dayOfWeek: 3,
+          startPeriod: 5,
+          courseCode: 'ADS234P',
+          courseName: 'Python Programming',
+        ),
+      ];
+      final at1215 = TimetableScheduleHelper.resolveLiveStatus(
+        now: DateTime(2026, 12, 9, 12, 15),
+        meta: brokenMeta,
+        slots: slots,
+      );
+      expect(at1215.currentSlot?.courseCode, 'PH232P');
+      expect(at1215.nextSlot?.courseCode, 'ADS234P');
     });
   });
 }

@@ -2026,5 +2026,79 @@ void main() {
       expect(byId.synced, isTrue);
       expect(await cache.readPendingAvatar(), isNull);
     });
+
+    testWidgets(
+      'Step 3 embedded avatar customizer keeps Create Account and Skip pinned on 360x640 phones',
+      (WidgetTester tester) async {
+        tester.view.physicalSize = const Size(360, 640);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        final reliability = DeviceReliabilityService();
+        final controller = AppController(
+          academicService: AcademicService(),
+          cacheService: CacheService(reliability: reliability),
+          attendanceCacheService: AttendanceCacheService(
+            reliability: reliability,
+          ),
+          reliabilityService: reliability,
+          apkUpdaterService: ApkUpdaterService(),
+          notificationService: NotificationService(reliability: reliability),
+          offlineAssetService: OfflineAssetService(),
+          connectivityService: ConnectivityService(autoStart: false),
+        );
+
+        await tester.pumpWidget(
+          ChangeNotifierProvider.value(
+            value: controller,
+            child: MaterialApp(
+              home: SamayAuthScaffold(
+                beamHeight: 104,
+                compactBeam: true,
+                enableSheetBlur: false,
+                sheetTopPadding: 18,
+                topBar: const SizedBox(height: 38),
+                body: AvatarCustomizerScreen(
+                  embedded: true,
+                  darkChrome: true,
+                  showInlineActions: false,
+                  onConfirm: (_) {},
+                  onSkip: () {},
+                ),
+                footer: const SizedBox.shrink(),
+                pinnedFooter: Row(
+                  children: [
+                    OutlinedButton(onPressed: () {}, child: const Text('Skip')),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: SamayAuthPrimaryButton(
+                        label: 'Create Account',
+                        onPressed: () {},
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final createFinder = find.text('Create Account');
+        final skipFinder = find.text('Skip');
+        expect(createFinder, findsOneWidget);
+        expect(skipFinder, findsOneWidget);
+        final createRect = tester.getRect(createFinder);
+        final skipRect = tester.getRect(skipFinder);
+        expect(createRect.bottom, lessThanOrEqualTo(640));
+        expect(createRect.top, greaterThanOrEqualTo(0));
+        expect(skipRect.bottom, lessThanOrEqualTo(640));
+
+        controller.dispose();
+      },
+    );
   });
 }

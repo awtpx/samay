@@ -144,6 +144,8 @@ class SamayAuthScaffold extends StatelessWidget {
     required this.sheetTopPadding,
     required this.body,
     required this.footer,
+    this.pinnedFooter,
+    this.enableSheetBlur = true,
   });
 
   final double beamHeight;
@@ -153,11 +155,21 @@ class SamayAuthScaffold extends StatelessWidget {
   final Widget body;
   final Widget footer;
 
+  /// Optional sticky bottom bar always visible above the gesture bar/keyboard
+  /// (used on `/register` so `Continue`, `Next`, `Skip`, and `Create Account`
+  /// are never pushed off-screen on compact phones or long option grids).
+  final Widget? pinnedFooter;
+
+  /// Disabling full-sheet `BackdropFilter` on heavy scrollable steps (such as
+  /// the Step 3 avatar editor) avoids per-frame GPU blur re-rasterization.
+  final bool enableSheetBlur;
+
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
     final bottomInset = media.viewPadding.bottom;
     final bottomPadding = bottomInset > 24 ? bottomInset : 24.0;
+    final hasPinnedFooter = pinnedFooter != null;
     // Slight overlap lets the sheet's luminous top rim kiss the beam impact.
     const overlap = 20.0;
 
@@ -175,58 +187,110 @@ class SamayAuthScaffold extends StatelessWidget {
             constraints: const BoxConstraints(maxWidth: 430),
             child: Builder(
               builder: (context) {
-                final safeBeamTop = (beamHeight - overlap).clamp(80.0, 260.0);
+                final safeBeamTop = (beamHeight - overlap).clamp(64.0, 260.0);
 
-                return Stack(
-                  fit: StackFit.expand,
+                return Column(
                   children: [
-                    // Fixed top OLED stage with volumetric violet-white-blue beam.
-                    Positioned(
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      height: beamHeight,
-                      child: RepaintBoundary(
-                        child: SamayAuthBeamHeader(compact: compactBeam),
-                      ),
-                    ),
-                    // Scrollable top bar + bottom-anchored glass sheet.
-                    CustomScrollView(
-                      physics: const ClampingScrollPhysics(),
-                      keyboardDismissBehavior:
-                          ScrollViewKeyboardDismissBehavior.onDrag,
-                      slivers: [
-                        SliverToBoxAdapter(
-                          child: SizedBox(
-                            height: safeBeamTop,
-                            child: SafeArea(
-                              bottom: false,
-                              child: Align(
-                                alignment: Alignment.topCenter,
-                                child: Padding(
-                                  padding: const EdgeInsets.fromLTRB(
-                                    20,
-                                    12,
-                                    20,
-                                    0,
+                    Expanded(
+                      child: LayoutBuilder(
+                        builder: (context, innerConstraints) {
+                          final minSheetH =
+                              (innerConstraints.maxHeight - safeBeamTop).clamp(
+                                0.0,
+                                double.infinity,
+                              );
+                          return Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              // Fixed top OLED stage with volumetric violet-white-blue beam.
+                              Positioned(
+                                top: 0,
+                                left: 0,
+                                right: 0,
+                                height: beamHeight,
+                                child: RepaintBoundary(
+                                  child: SamayAuthBeamHeader(
+                                    compact: compactBeam,
                                   ),
-                                  child: topBar,
                                 ),
                               ),
-                            ),
-                          ),
-                        ),
-                        SliverFillRemaining(
-                          hasScrollBody: false,
-                          child: SamayAuthGlassSheet(
-                            topPadding: sheetTopPadding,
-                            bottomPadding: bottomPadding,
-                            body: body,
-                            footer: footer,
-                          ),
-                        ),
-                      ],
+                              // Scrollable top bar + bottom-anchored glass sheet.
+                              CustomScrollView(
+                                physics: const ClampingScrollPhysics(),
+                                keyboardDismissBehavior:
+                                    ScrollViewKeyboardDismissBehavior.onDrag,
+                                slivers: [
+                                  SliverToBoxAdapter(
+                                    child: SizedBox(
+                                      height: safeBeamTop,
+                                      child: SafeArea(
+                                        bottom: false,
+                                        child: Align(
+                                          alignment: Alignment.topCenter,
+                                          child: Padding(
+                                            padding: const EdgeInsets.fromLTRB(
+                                              20,
+                                              12,
+                                              20,
+                                              0,
+                                            ),
+                                            child: topBar,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  hasPinnedFooter
+                                      ? SliverToBoxAdapter(
+                                          child: ConstrainedBox(
+                                            constraints: BoxConstraints(
+                                              minHeight: minSheetH,
+                                            ),
+                                            child: SamayAuthGlassSheet(
+                                              topPadding: sheetTopPadding,
+                                              bottomPadding: 20,
+                                              enableBlur: enableSheetBlur,
+                                              body: body,
+                                              footer: footer,
+                                            ),
+                                          ),
+                                        )
+                                      : SliverFillRemaining(
+                                          hasScrollBody: false,
+                                          child: SamayAuthGlassSheet(
+                                            topPadding: sheetTopPadding,
+                                            bottomPadding: bottomPadding,
+                                            enableBlur: enableSheetBlur,
+                                            body: body,
+                                            footer: footer,
+                                          ),
+                                        ),
+                                ],
+                              ),
+                            ],
+                          );
+                        },
+                      ),
                     ),
+                    if (pinnedFooter != null)
+                      Container(
+                        width: double.infinity,
+                        padding: EdgeInsets.fromLTRB(
+                          20,
+                          12,
+                          20,
+                          media.viewInsets.bottom > 0
+                              ? 12
+                              : (bottomInset > 12 ? bottomInset + 4 : 16),
+                        ),
+                        decoration: const BoxDecoration(
+                          color: Color(0xF50A0B0F),
+                          border: Border(
+                            top: BorderSide(color: SamayAuthTokens.sheetBorder),
+                          ),
+                        ),
+                        child: pinnedFooter,
+                      ),
                   ],
                 );
               },
@@ -476,12 +540,14 @@ class SamayAuthGlassSheet extends StatelessWidget {
     required this.bottomPadding,
     required this.body,
     required this.footer,
+    this.enableBlur = true,
   });
 
   final double topPadding;
   final double bottomPadding;
   final Widget body;
   final Widget footer;
+  final bool enableBlur;
 
   @override
   Widget build(BuildContext context) {
@@ -489,75 +555,78 @@ class SamayAuthGlassSheet extends StatelessWidget {
       top: Radius.circular(SamayAuthTokens.sheetTopRadius),
     );
 
+    final inner = Container(
+      decoration: BoxDecoration(
+        color: enableBlur ? SamayAuthTokens.surface : const Color(0xF50A0B0F),
+        borderRadius: topRadius,
+        border: const Border(
+          left: BorderSide(color: SamayAuthTokens.sheetBorder),
+          right: BorderSide(color: SamayAuthTokens.sheetBorder),
+          bottom: BorderSide(color: SamayAuthTokens.sheetBorder),
+        ),
+      ),
+      child: Stack(
+        children: [
+          // 36px downward ambient light spill inside the top rim.
+          const Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: 36,
+            child: IgnorePointer(
+              child: CustomPaint(painter: _InnerRimSpillPainter()),
+            ),
+          ),
+          // 1px luminous gradient top rim stroke.
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: 1,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
+                    colors: [
+                      Colors.transparent,
+                      SamayAuthTokens.beamViolet.withValues(alpha: 0.85),
+                      Colors.white,
+                      SamayAuthTokens.beamBlue.withValues(alpha: 0.85),
+                      Colors.transparent,
+                    ],
+                    stops: const [0.0, 0.26, 0.50, 0.74, 1.0],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          // Main content + footer.
+          Padding(
+            padding: EdgeInsets.fromLTRB(20, topPadding, 20, bottomPadding),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                body,
+                Padding(padding: const EdgeInsets.only(top: 16), child: footer),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (!enableBlur) {
+      return ClipRRect(borderRadius: topRadius, child: inner);
+    }
+
     return ClipRRect(
       borderRadius: topRadius,
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-        child: Container(
-          decoration: const BoxDecoration(
-            color: SamayAuthTokens.surface,
-            borderRadius: topRadius,
-            border: Border(
-              left: BorderSide(color: SamayAuthTokens.sheetBorder),
-              right: BorderSide(color: SamayAuthTokens.sheetBorder),
-              bottom: BorderSide(color: SamayAuthTokens.sheetBorder),
-            ),
-          ),
-          child: Stack(
-            children: [
-              // 36px downward ambient light spill inside the top rim.
-              const Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                height: 36,
-                child: IgnorePointer(
-                  child: CustomPaint(painter: _InnerRimSpillPainter()),
-                ),
-              ),
-              // 1px luminous gradient top rim stroke.
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                height: 1,
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.centerLeft,
-                        end: Alignment.centerRight,
-                        colors: [
-                          Colors.transparent,
-                          SamayAuthTokens.beamViolet.withValues(alpha: 0.85),
-                          Colors.white,
-                          SamayAuthTokens.beamBlue.withValues(alpha: 0.85),
-                          Colors.transparent,
-                        ],
-                        stops: const [0.0, 0.26, 0.50, 0.74, 1.0],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              // Main content + footer.
-              Padding(
-                padding: EdgeInsets.fromLTRB(20, topPadding, 20, bottomPadding),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    body,
-                    Padding(
-                      padding: const EdgeInsets.only(top: 24),
-                      child: footer,
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
+        child: inner,
       ),
     );
   }

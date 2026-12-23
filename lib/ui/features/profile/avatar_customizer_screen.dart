@@ -96,6 +96,7 @@ class AvatarCustomizerScreen extends StatefulWidget {
     super.key,
     this.embedded = false,
     this.darkChrome = false,
+    this.showInlineActions = true,
     this.initialConfig,
     this.displayName,
     this.confirmLabel,
@@ -112,6 +113,11 @@ class AvatarCustomizerScreen extends StatefulWidget {
   /// Applies local OLED dark styling (used in `/register` without altering
   /// Samay's global light-mode `app_tokens.dart`).
   final bool darkChrome;
+
+  /// When false (used with a pinned footer inside `/register` Step 3), hides
+  /// the duplicate bottom `Create Account` / `Skip` buttons below the options
+  /// grid so the parent owns the always-visible bottom bar.
+  final bool showInlineActions;
 
   /// Optional initial avatar config (defaults to `app.profile.avatar`).
   final AvatarConfig? initialConfig;
@@ -989,43 +995,50 @@ class _AvatarCustomizerScreenState extends State<AvatarCustomizerScreen> {
       ),
       child: Column(
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              _StageMiniPill(
-                app: app,
-                icon: LucideIcons.bookmark,
-                label: 'Looks',
-                dark: _darkStagePreview,
-                onTap: _openPresetsAndLooksSheet,
-              ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _StageMiniPill(
-                    app: app,
-                    icon: _showSizeCheck
-                        ? LucideIcons.maximize2
-                        : LucideIcons.messageCircle,
-                    label: _showSizeCheck ? 'Studio' : 'Chat Size',
-                    dark: _darkStagePreview,
-                    onTap: () =>
-                        setState(() => _showSizeCheck = !_showSizeCheck),
-                  ),
-                  const SizedBox(width: 6),
-                  _StageMiniPill(
-                    app: app,
-                    icon: _darkStagePreview
-                        ? LucideIcons.sun
-                        : LucideIcons.moon,
-                    label: _darkStagePreview ? 'Light' : 'Dark',
-                    dark: _darkStagePreview,
-                    onTap: () =>
-                        setState(() => _darkStagePreview = !_darkStagePreview),
-                  ),
-                ],
-              ),
-            ],
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                _StageMiniPill(
+                  app: app,
+                  icon: LucideIcons.bookmark,
+                  label: 'Looks',
+                  dark: _darkStagePreview,
+                  onTap: _openPresetsAndLooksSheet,
+                ),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    _StageMiniPill(
+                      app: app,
+                      icon: _showSizeCheck
+                          ? LucideIcons.maximize2
+                          : LucideIcons.messageCircle,
+                      label: _showSizeCheck ? 'Studio' : 'Chat Size',
+                      dark: _darkStagePreview,
+                      onTap: () =>
+                          setState(() => _showSizeCheck = !_showSizeCheck),
+                    ),
+                    _StageMiniPill(
+                      app: app,
+                      icon: _darkStagePreview
+                          ? LucideIcons.sun
+                          : LucideIcons.moon,
+                      label: _darkStagePreview ? 'Light' : 'Dark',
+                      dark: _darkStagePreview,
+                      onTap: () => setState(
+                        () => _darkStagePreview = !_darkStagePreview,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 8),
           if (!_showSizeCheck)
@@ -1211,6 +1224,10 @@ class _AvatarCustomizerScreenState extends State<AvatarCustomizerScreen> {
 
     if (widget.embedded) {
       final isBusy = widget.busy || _saving;
+      final screenH = MediaQuery.sizeOf(context).height;
+      final avatarPreviewSize = screenH < 700
+          ? 84.0
+          : (screenH < 800 ? 96.0 : 108.0);
       return _AvatarEditorTokens(
         tokens: tokens,
         child: Column(
@@ -1218,18 +1235,41 @@ class _AvatarCustomizerScreenState extends State<AvatarCustomizerScreen> {
           children: [
             Row(
               children: [
-                Text(
-                  'Your Avatar',
-                  style: app.fontStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
+                Expanded(
+                  child: Text(
+                    'Your Avatar',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: app.fontStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: tokens.inkSecondary,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Reset to starter',
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: 32,
+                    minHeight: 32,
+                  ),
+                  onPressed: isBusy ? null : _resetToDemo,
+                  icon: Icon(
+                    LucideIcons.rotateCcw,
+                    size: 15,
                     color: tokens.inkSecondary,
                   ),
                 ),
-                const Spacer(),
                 IconButton(
                   tooltip: 'Undo',
                   visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: 32,
+                    minHeight: 32,
+                  ),
                   onPressed: _undoStack.isEmpty || isBusy ? null : _undo,
                   icon: Icon(
                     LucideIcons.undo2,
@@ -1242,6 +1282,11 @@ class _AvatarCustomizerScreenState extends State<AvatarCustomizerScreen> {
                 IconButton(
                   tooltip: 'Redo',
                   visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: 32,
+                    minHeight: 32,
+                  ),
                   onPressed: _redoStack.isEmpty || isBusy ? null : _redo,
                   icon: Icon(
                     LucideIcons.redo2,
@@ -1251,112 +1296,124 @@ class _AvatarCustomizerScreenState extends State<AvatarCustomizerScreen> {
                         : tokens.inkPrimary,
                   ),
                 ),
-                const SizedBox(width: 2),
+                const SizedBox(width: 4),
                 _buildRandomPill(app, tokens),
               ],
             ),
-            const SizedBox(height: 8),
-            _buildPreviewStage(
-              app,
-              tokens,
-              stageBg: stageBg,
-              stageInk: stageInk,
-              stageSub: stageSub,
-              previewName: previewName,
-              avatarSize: 112,
+            const SizedBox(height: 6),
+            RepaintBoundary(
+              child: _buildPreviewStage(
+                app,
+                tokens,
+                stageBg: stageBg,
+                stageInk: stageInk,
+                stageSub: stageSub,
+                previewName: previewName,
+                avatarSize: avatarPreviewSize,
+              ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             _buildCategoryTabChips(app, tokens),
-            const SizedBox(height: 12),
-            _buildCategoryControls(app, tokens),
-            const SizedBox(height: 18),
-            Row(
-              children: [
-                Tooltip(
-                  message: 'Reset to starter avatar',
-                  child: SizedBox(
-                    width: 48,
-                    height: 52,
-                    child: OutlinedButton(
-                      onPressed: isBusy ? null : _resetToDemo,
-                      style: OutlinedButton.styleFrom(
-                        padding: EdgeInsets.zero,
-                        side: BorderSide(color: tokens.surfaceBorder),
-                        shape: const StadiumBorder(),
+            const SizedBox(height: 10),
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 140),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              child: KeyedSubtree(
+                key: ValueKey(_tab),
+                child: _buildCategoryControls(app, tokens),
+              ),
+            ),
+            if (widget.showInlineActions) ...[
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  Tooltip(
+                    message: 'Reset to starter avatar',
+                    child: SizedBox(
+                      width: 48,
+                      height: 52,
+                      child: OutlinedButton(
+                        onPressed: isBusy ? null : _resetToDemo,
+                        style: OutlinedButton.styleFrom(
+                          padding: EdgeInsets.zero,
+                          side: BorderSide(color: tokens.surfaceBorder),
+                          shape: const StadiumBorder(),
+                        ),
+                        child: Icon(
+                          LucideIcons.rotateCcw,
+                          size: 16,
+                          color: tokens.inkSecondary,
+                        ),
                       ),
-                      child: Icon(
-                        LucideIcons.rotateCcw,
-                        size: 16,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: SizedBox(
+                      height: 52,
+                      child: FilledButton(
+                        onPressed: isBusy
+                            ? null
+                            : () => widget.onConfirm != null
+                                  ? widget.onConfirm!(_draft)
+                                  : _save(),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: tokens.accent,
+                          foregroundColor: tokens.accentInk,
+                          disabledBackgroundColor: tokens.accent.withValues(
+                            alpha: 0.4,
+                          ),
+                          elevation: 0,
+                          shape: const StadiumBorder(),
+                        ),
+                        child: isBusy
+                            ? SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: tokens.accentInk,
+                                ),
+                              )
+                            : Text(
+                                widget.confirmLabel ?? 'Create Account',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: app.fontStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                  color: tokens.accentInk,
+                                ),
+                              ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (widget.onSkip != null) ...[
+                const SizedBox(height: 6),
+                Center(
+                  child: TextButton(
+                    onPressed: isBusy ? null : widget.onSkip,
+                    style: TextButton.styleFrom(
+                      foregroundColor: tokens.inkSecondary,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
+                      ),
+                    ),
+                    child: Text(
+                      'Skip for now',
+                      style: app.fontStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
                         color: tokens.inkSecondary,
                       ),
                     ),
                   ),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: SizedBox(
-                    height: 52,
-                    child: FilledButton(
-                      onPressed: isBusy
-                          ? null
-                          : () => widget.onConfirm != null
-                                ? widget.onConfirm!(_draft)
-                                : _save(),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: tokens.accent,
-                        foregroundColor: tokens.accentInk,
-                        disabledBackgroundColor: tokens.accent.withValues(
-                          alpha: 0.4,
-                        ),
-                        elevation: 0,
-                        shape: const StadiumBorder(),
-                      ),
-                      child: isBusy
-                          ? SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: tokens.accentInk,
-                              ),
-                            )
-                          : Text(
-                              widget.confirmLabel ?? 'Create Account',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: app.fontStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
-                                color: tokens.accentInk,
-                              ),
-                            ),
-                    ),
-                  ),
-                ),
               ],
-            ),
-            if (widget.onSkip != null) ...[
-              const SizedBox(height: 6),
-              Center(
-                child: TextButton(
-                  onPressed: isBusy ? null : widget.onSkip,
-                  style: TextButton.styleFrom(
-                    foregroundColor: tokens.inkSecondary,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
-                    ),
-                  ),
-                  child: Text(
-                    'Skip for now',
-                    style: app.fontStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
-                      color: tokens.inkSecondary,
-                    ),
-                  ),
-                ),
-              ),
             ],
           ],
         ),
@@ -2573,14 +2630,23 @@ class _VisualGrid<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final availWidth = (MediaQuery.sizeOf(context).width - 70).clamp(
+      200.0,
+      430.0,
+    );
+    final effectiveCols = availWidth < 300
+        ? (crossAxisCount > 3 ? 3 : crossAxisCount)
+        : crossAxisCount;
+    final aspect = effectiveCols >= 4 ? 0.84 : 0.94;
     return GridView.builder(
       shrinkWrap: true,
+      addRepaintBoundaries: true,
       physics: const NeverScrollableScrollPhysics(),
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: crossAxisCount,
+        crossAxisCount: effectiveCols,
         mainAxisSpacing: 8,
         crossAxisSpacing: 8,
-        childAspectRatio: crossAxisCount >= 4 ? 0.84 : 0.96,
+        childAspectRatio: aspect,
       ),
       itemCount: items.length,
       itemBuilder: (context, index) {
@@ -2634,11 +2700,13 @@ class _VisualOptionTile extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            SamayAvatarWidget(
-              config: preview,
-              size: 46,
-              borderRadius: 14,
-              focusRegion: focusRegion,
+            RepaintBoundary(
+              child: SamayAvatarWidget(
+                config: preview,
+                size: 46,
+                borderRadius: 14,
+                focusRegion: focusRegion,
+              ),
             ),
             const SizedBox(height: 5),
             Text(

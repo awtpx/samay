@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
-const String fallbackAppVersion = '1.0.25';
-const int fallbackBuildCode = 245;
+const String fallbackAppVersion = '1.0.26';
+const int fallbackBuildCode = 246;
 
 bool isPopupVersionLabel(String? versionLabel) {
   return (versionLabel ?? '').trim().toUpperCase().startsWith('POPUP:');

@@ -260,9 +260,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
         if (!didPop) _handleBack();
       },
       child: SamayAuthScaffold(
-        beamHeight: SamayAuthTokens.registerBeamHeight,
+        beamHeight: _step == 3 ? 104.0 : SamayAuthTokens.registerBeamHeight,
         compactBeam: true,
-        sheetTopPadding: 22,
+        enableSheetBlur: _step != 3,
+        sheetTopPadding: _step == 3 ? 18 : 22,
         topBar: Row(
           children: [
             SamayAuthCircleIconButton(
@@ -414,8 +415,61 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   ),
                 ],
               ),
+        pinnedFooter: _buildPinnedFooter(app, isVerified),
       ),
     );
+  }
+
+  Widget? _buildPinnedFooter(AppController app, bool isVerified) {
+    if (_step == 1 && isVerified) {
+      return SamayAuthPrimaryButton(
+        label: 'Continue',
+        onPressed: _advanceToStep2,
+      );
+    }
+    if (_step == 2) {
+      return SamayAuthPrimaryButton(
+        label: 'Next: Customize Avatar',
+        onPressed: _advanceToStep3,
+      );
+    }
+    if (_step == 3 && _successText == null) {
+      final chosen = _avatarDraft ?? _starterAvatar ?? AvatarConfig.demoForSeed('samay');
+      final starter = _starterAvatar ?? AvatarConfig.demoForSeed('samay');
+      return Row(
+        children: [
+          SizedBox(
+            height: 52,
+            child: OutlinedButton(
+              onPressed: _submitting
+                  ? null
+                  : () => _submitRegister(app, chosenAvatar: starter),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: SamayAuthTokens.inkSecondary,
+                side: const BorderSide(color: SamayAuthTokens.inputBorder),
+                shape: const StadiumBorder(),
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+              ),
+              child: Text(
+                'Skip',
+                style: SamayAuthTokens.labelMd(
+                  color: SamayAuthTokens.inkSecondary,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: SamayAuthPrimaryButton(
+              label: _submitting ? 'Creating Account...' : 'Create Account',
+              loading: _submitting,
+              onPressed: () => _submitRegister(app, chosenAvatar: chosen),
+            ),
+          ),
+        ],
+      );
+    }
+    return null;
   }
 
   Widget _buildStep1(AppController app, bool isVerified) {
@@ -519,8 +573,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
         if (_verifiedRoom != null) ...[
           const SizedBox(height: 14),
           _VerifiedRoomCard(room: _verifiedRoom!),
-          const SizedBox(height: 20),
-          SamayAuthPrimaryButton(label: 'Continue', onPressed: _advanceToStep2),
         ],
       ],
     );
@@ -629,11 +681,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
             ),
           ),
         ),
-        const SizedBox(height: 22),
-        SamayAuthPrimaryButton(
-          label: 'Next: Customize Avatar',
-          onPressed: _advanceToStep3,
-        ),
       ],
     );
   }
@@ -643,6 +690,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     return AvatarCustomizerScreen(
       embedded: true,
       darkChrome: true,
+      showInlineActions: false,
       initialConfig: _avatarDraft ?? _starterAvatar,
       displayName: _nameCtrl.text.trim().toUpperCase(),
       confirmLabel: _submitting ? 'Creating Account...' : 'Create Account',
@@ -652,10 +700,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
         _avatarDraft = cfg;
         _submitRegister(app, chosenAvatar: cfg);
       },
-      onSkip: () => _submitRegister(
-        app,
-        chosenAvatar: _starterAvatar ?? AvatarConfig.demoForSeed('samay'),
-      ),
     );
   }
 }
@@ -716,9 +760,14 @@ class _VerifiedRoomCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final cellWidth = ((constraints.maxWidth - 16) / 2).clamp(
+          Builder(
+            builder: (context) {
+              final maxCardInner = (MediaQuery.sizeOf(context).width.clamp(
+                    280.0,
+                    430.0,
+                  ) -
+                  68.0);
+              final cellWidth = ((maxCardInner - 16) / 2).clamp(
                 100.0,
                 double.infinity,
               );
@@ -728,9 +777,7 @@ class _VerifiedRoomCard extends StatelessWidget {
                 children: [
                   for (final item in metaItems)
                     SizedBox(
-                      width: metaItems.length == 1
-                          ? constraints.maxWidth
-                          : cellWidth,
+                      width: metaItems.length == 1 ? maxCardInner : cellWidth,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [

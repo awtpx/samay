@@ -27,8 +27,8 @@ description: "Load whenever touching Android Gradle config, signing, key.propert
 - **Firebase FCM note:** `android/app/google-services.json` points to Firebase project `roku-78be8` (`com.zevkef.corp`). Update `FIREBASE_SERVICE_ACCOUNT_JSON` in Supabase Edge Functions to match `roku-78be8` so push notifications dispatch properly.
 
 ## Lockstep Version Bumping
-Before every release, update **both** files together and ensure `buildCode` strictly increases (`> 245`):
-- `pubspec.yaml`: `version: X.Y.Z+buildCode` (current: `1.0.25+245`)
+Before every release, update **both** files together and ensure `buildCode` strictly increases (`> 246`):
+- `pubspec.yaml`: `version: X.Y.Z+buildCode` (current: `1.0.26+246`)
 - `lib/utils/app_version.dart`: `fallbackAppVersion = 'X.Y.Z'` and `fallbackBuildCode = buildCode`
 
 ## Trusted OTA & GitHub Releases Contract

@@ -5,9 +5,9 @@
 ## Project Identity
 - **App:** Samay (`awtpx/samay`, remote `https://github.com/awtpx/samay.git`)
 - **Branch:** `main` (Flutter app lives at repo root; pre-`v1.0.11` commits were Expo/React Native)
-- **Android `applicationId` / `namespace`:** `fastanchor.samay` (`android/app/build.gradle.kts`)
-- **Current Version:** `1.0.22+241` (`pubspec.yaml` & `lib/utils/app_version.dart`)
-- **Stack:** Flutter (`sdk: ^3.14.0`, `provider`, `go_router`, `webview_flutter`, `flutter_local_notifications`, `shared_preferences`), Supabase (`supabase_flutter`, Postgres + RLS + Realtime + Edge Functions + `academic-assets` bucket), Firebase Cloud Messaging (`firebase_core`, `firebase_messaging`, project `samay-78a44`), native Kotlin Android bridge (`MainActivity.kt`, two `AppWidgetProvider`s).
+- **Android `applicationId` / `namespace`:** `com.zevkef.corp` (`namespace`: `fastanchor.samay`, `android/app/build.gradle.kts`) — changed from `fastanchor.samay` in `v1.0.25` per owner instruction.
+- **Current Version:** `1.0.25+245` (`pubspec.yaml` & `lib/utils/app_version.dart`)
+- **Stack:** Flutter (`sdk: ^3.14.0`, `provider`, `go_router`, `webview_flutter`, `flutter_local_notifications`, `shared_preferences`), Supabase (`supabase_flutter`, Postgres + RLS + Realtime + Edge Functions + `academic-assets` bucket), Firebase Cloud Messaging (`firebase_core`, `firebase_messaging`, project `roku-78be8`), native Kotlin Android bridge (`MainActivity.kt`, two `AppWidgetProvider`s).
 - **Platforms:** Android (primary, release APK named `Samay.apk` on GitHub Releases) and Flutter Web.
 
 ## Architecture Map
@@ -25,9 +25,9 @@
 - `test/widget_test.dart` — Unit/widget regression tests.
 
 ## Non-Negotiable Release & Continuity Invariants
-1. **Never change `applicationId` (`fastanchor.samay`)** during refactors or rebrands. In-place APK upgrades, Android `FileProvider` authority (`${applicationId}.apkupdate.provider`), MethodChannels (`fastanchor.samay/*`), and Firebase (`google-services.json`) all depend on it.
-2. **Never alter signing config, generate a replacement keystore, or fall back to debug signing.** `android/app/build.gradle.kts` intentionally throws a `GradleException` for release tasks when `android/key.properties` is missing. Release builds must match the public SHA-1/SHA-256 certificate of previously shipped `Samay.apk` releases (**currently `[UNVERIFIED]` / BLOCKER — original keystore and `android/key.properties` are missing on this Arch Linux machine**; see `.agents/rules/signing-and-release.md`).
-3. **Bump versions in lockstep** before every release in both `pubspec.yaml` (`version: X.Y.Z+buildCode`) and `lib/utils/app_version.dart` (`fallbackAppVersion`, `fallbackBuildCode`). Keep `versionCode` strictly higher than the previous release (`> 241`).
+1. **Preserve `applicationId` (`com.zevkef.corp`) and `namespace` (`fastanchor.samay`)** going forward (rotated from `fastanchor.samay` in `v1.0.25` per owner instruction). In-place APK upgrades depend on `com.zevkef.corp`, `FileProvider` authority (`${applicationId}.apkupdate.provider`), MethodChannels (`fastanchor.samay/*`), and Firebase (`google-services.json`, project `roku-78be8`).
+2. **Never alter signing config, generate a replacement keystore, or fall back to debug signing.** `android/app/build.gradle.kts` intentionally throws a `GradleException` for release tasks when `android/key.properties` is missing. Release builds must match the new `v1.0.25+` keystore (`android/samay-release.jks`, SHA-256 `d2ff5bf80512e3460517b232e2ebf3dbd8adec41e32e047087b3197a44ace2c7`; see `.agents/rules/signing-and-release.md`).
+3. **Bump versions in lockstep** before every release in both `pubspec.yaml` (`version: X.Y.Z+buildCode`) and `lib/utils/app_version.dart` (`fallbackAppVersion`, `fallbackBuildCode`). Keep `versionCode` strictly higher than the previous release (`> 245`).
 4. **Pre-release gate:** Run `flutter analyze`, `flutter test`, build release APK, verify cert with `apksigner verify --verbose --print-certs` (v1/v2/v3 enabled, matching previous release cert), and verify `aapt2 dump badging` shows `package: name='fastanchor.samay'`, expected `versionCode`/`versionName`. Upload APK asset named `Samay.apk` to GitHub Releases on `awtpx/samay` (in-app updater checks `https://api.github.com/repos/awtpx/samay/releases/latest` and enforces `TRUSTED_APK_HOSTS` in both Dart and Kotlin).
 
 ## Coding Conventions & Fragile Areas

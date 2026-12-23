@@ -1,21 +1,21 @@
 {
   "project_info": {
-    "project_number": "520607284217",
-    "project_id": "samay-78a44",
-    "storage_bucket": "samay-78a44.firebasestorage.app"
+    "project_number": "214271876775",
+    "project_id": "roku-78be8",
+    "storage_bucket": "roku-78be8.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:520607284217:android:7856038f26337501c69b28",
+        "mobilesdk_app_id": "1:214271876775:android:779e160428ec9090134582",
         "android_client_info": {
-          "package_name": "fastanchor.samay"
+          "package_name": "com.zevkef.corp"
         }
       },
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyDfqQvOAIeNxl-px4kRaISLHPCyeDAFNeE"
+          "current_key": "AIzaSyBGRRH62Vwe7ahkGWGVwfwQSk3Fj2mDucQ"
         }
       ],
       "services": {

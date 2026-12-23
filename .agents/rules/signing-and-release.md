@@ -6,32 +6,29 @@ description: "Load whenever touching Android Gradle config, signing, key.propert
 # Signing, Versioning & Release Rules (`awtpx/samay`)
 
 ## Non-Negotiable Rules
-1. **Preserve Identity:** `applicationId` and `namespace` in `android/app/build.gradle.kts` MUST remain `fastanchor.samay`. `android/app/google-services.json` must remain bound to `package_name: fastanchor.samay` (Firebase project `samay-78a44`).
+1. **Preserve Identity:** `applicationId` in `android/app/build.gradle.kts` MUST remain `com.zevkef.corp` (rotated from `fastanchor.samay` in `v1.0.25` per owner approval), and `namespace` stays `fastanchor.samay` for Kotlin packages/MethodChannels/ProGuard. `android/app/google-services.json` is registered to `package_name: com.zevkef.corp` (Firebase project `roku-78be8`).
 2. **Never Replace the Keystore or Fall Back to Debug Signing:**
    - Release builds MUST be signed with the original Samay release keystore via `android/key.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`), with `enableV1Signing = true`, `enableV2Signing = true`, and `enableV3Signing = true`.
    - `android/app/build.gradle.kts` intentionally throws `GradleException("Missing android/key.properties for release signing. Do not fall back to debug keystore.")` when release tasks run without `android/key.properties`. Never remove or bypass this guard.
    - `MainActivity.kt` (`verifyAndLaunchApkInstaller`) rejects in-app OTA APK installs if `archiveInfo.packageName != packageName`, `archiveCode < installedCode`, or `signingCertDigests(archiveInfo) != signingCertDigests(installedInfo)`.
 3. **Never Commit Secrets:** `android/key.properties`, `**/*.keystore`, and `**/*.jks` are gitignored in `android/.gitignore`. Never write passwords, tokens, service role keys, or raw API keys to git, docs, or chat output. Only record file paths, GitHub Secret *names*, public certificate DN, and public SHA-1/SHA-256 fingerprints.
 
-## Current Signing Continuity Status (Fresh Arch Linux — BLOCKER)
-- `android/key.properties`: **MISSING** on disk (not tracked in git).
-- Samay release `.jks`/`.keystore`: **MISSING** on disk. *(Note: `~/.ryoku-signing/ryoku-release.jks` and `~/Downloads/app-release.apk` belong to a different app, `com.zevkef.ryoku`, NOT Samay — never reuse them.)*
-- `.github/workflows/`: **NONE** currently in repo (historical Expo workflows were removed in commit `277cb78`).
-- `android/app/google-services.json`: `package_name` is `fastanchor.samay`, `oauth_client` count is `0` (no SHA-1 certificate binding present).
-- Previous released Samay APK cert (`v1.0.22/Samay.apk`, verified via `apksigner` from `awtpx/samay` Releases):
-  - **Package / Version:** `fastanchor.samay`, `versionName: 1.0.22`, `versionCode: 241`, `compileSdk: 37`, `minSdk: 24`, `targetSdk: 36`
-  - **APK SHA-256:** `ae1b479fdb5c6d575ec739e74da9495afdabd8751c5c30eb744a1ac2d8059b84` (`46,878,768` bytes)
-  - **Schemes verified:** v1 `false`, v2 `true`, v3 `true`
-  - **Signer DN:** `CN=Fast Anchor, OU=Samay Mobile, O=Fast Anchor, L=Bengaluru, ST=Karnataka, C=IN`
-  - **Key:** `RSA 4096-bit`
-  - **Certificate SHA-256:** `24e7fc2f5c3f4202d539d164d927391ef4390ee0476cec45e020bf61c52300c6`
-  - **Certificate SHA-1:** `1e37fd3410654a8883ffdd5dcb844ea092d3dfe9`
-  - **Certificate MD5:** `4f76235087f8f157c295955d0beb42c0`
-- Historical note: Commits `v1.0.11`–`v1.0.19` used `signingConfigs.getByName("debug")` in `build.gradle.kts`; commit `v1.0.20` (`09a8ba4`) introduced `android/key.properties` release signing + R8 (`isMinifyEnabled = true`, `isShrinkResources = true`) + V1/V2/V3 signing.
+## Current Signing Continuity Status (`v1.0.25+` New Keystore & Package ID)
+- **Active Release Keystore (`v1.0.25+`, generated 2026-12-23 per explicit owner approval):**
+  - `android/samay-release.jks` (`PKCS12`, `chmod 600`, gitignored) + `android/key.properties` (`storeFile=../samay-release.jks`, `keyAlias=samay`, `chmod 600`, gitignored)
+  - **Signer DN:** `CN=Zevkef Project, OU=Samay Mobile, O=Zevkef Project Corp, L=Bengaluru, ST=Karnataka, C=IN`
+  - **Key:** `RSA 4096-bit`, `SHA384withRSA`, valid `2026-12-23` → `2054-05-10`
+  - **Certificate SHA-256:** `d2ff5bf80512e3460517b232e2ebf3dbd8adec41e32e047087b3197a44ace2c7`
+  - **Certificate SHA-1:** `d53a7360e0fee7f34e7f16a5bd77053c285b2cc8`
+- **Legacy (`v1.0.20`–`v1.0.22`) Keystore (lost; replaced in `v1.0.25`):**
+  - `fastanchor.samay`, `CN=Fast Anchor, OU=Samay Mobile, O=Fast Anchor, L=Bengaluru, ST=Karnataka, C=IN`, `RSA 4096-bit`
+  - Certificate SHA-256: `24e7fc2f5c3f4202d539d164d927391ef4390ee0476cec45e020bf61c52300c6`
+  - Certificate SHA-1: `1e37fd3410654a8883ffdd5dcb844ea092d3dfe9`
+- **Firebase FCM note:** `android/app/google-services.json` points to Firebase project `roku-78be8` (`com.zevkef.corp`). Update `FIREBASE_SERVICE_ACCOUNT_JSON` in Supabase Edge Functions to match `roku-78be8` so push notifications dispatch properly.
 
 ## Lockstep Version Bumping
-Before every release, update **both** files together and ensure `buildCode` strictly increases (`> 241`):
-- `pubspec.yaml`: `version: X.Y.Z+buildCode` (current: `1.0.22+241`)
+Before every release, update **both** files together and ensure `buildCode` strictly increases (`> 245`):
+- `pubspec.yaml`: `version: X.Y.Z+buildCode` (current: `1.0.25+245`)
 - `lib/utils/app_version.dart`: `fallbackAppVersion = 'X.Y.Z'` and `fallbackBuildCode = buildCode`
 
 ## Trusted OTA & GitHub Releases Contract

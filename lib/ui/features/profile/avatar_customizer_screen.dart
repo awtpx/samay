@@ -28,8 +28,112 @@ enum _CustomizerTab {
   final IconData icon;
 }
 
+/// Local dark OLED tokens used only when [AvatarCustomizerScreen] is embedded
+/// inside the dark Stitch `/register` onboarding step.
+const AppThemeTokens _avatarDarkTokens = AppThemeTokens(
+  mode: AppThemeMode.light,
+  canvas: Color(0xFF000000),
+  surface: Color(0xFF0A0B0F),
+  surfaceElevated: Color(0xFF111319),
+  surfaceBorder: Color(0x1AFFFFFF),
+  chipFill: Color(0xFF111319),
+  chipBorder: Color(0x1AFFFFFF),
+  inputFill: Color(0xFF111319),
+  inkPrimary: Color(0xFFFFFFFF),
+  inkBody: Color(0xFFF5F5F7),
+  inkSecondary: Color(0xFFA1A1AA),
+  inkMuted: Color(0xFF71717A),
+  accent: Color(0xFFFFFFFF),
+  accentInk: Color(0xFF000000),
+  accentText: Color(0xFFFFFFFF),
+  accentSoft: Color(0x1FFFFFFF),
+  accentBorder: Color(0x40FFFFFF),
+  heroBg: Color(0xFF111319),
+  heroText: Color(0xFFFFFFFF),
+  heroSubtext: Color(0xFFA1A1AA),
+  heroBorder: Color(0x1AFFFFFF),
+  heroChipBg: Color(0x1FFFFFFF),
+  tabBarBg: Color(0xE00A0B0F),
+  tabBarBorder: Color(0x14FFFFFF),
+  overlayBackdrop: Color(0xB3000000),
+  divider: Color(0x14FFFFFF),
+  completedStatus: SemanticStatusToken(
+    text: Color(0xFF6EE7B7),
+    bg: Color(0x146EE7B7),
+    border: Color(0x386EE7B7),
+  ),
+  dueSoonStatus: SemanticStatusToken(
+    text: Color(0xFFFBBF24),
+    bg: Color(0x14FBBF24),
+    border: Color(0x38FBBF24),
+  ),
+  urgentStatus: SemanticStatusToken(
+    text: Color(0xFFF87171),
+    bg: Color(0x14F87171),
+    border: Color(0x40F87171),
+  ),
+);
+
+class _AvatarEditorTokens extends InheritedWidget {
+  const _AvatarEditorTokens({required this.tokens, required super.child});
+
+  final AppThemeTokens tokens;
+
+  static AppThemeTokens of(BuildContext context, AppThemeTokens fallback) {
+    return context
+            .dependOnInheritedWidgetOfExactType<_AvatarEditorTokens>()
+            ?.tokens ??
+        fallback;
+  }
+
+  @override
+  bool updateShouldNotify(_AvatarEditorTokens oldWidget) =>
+      oldWidget.tokens != tokens;
+}
+
 class AvatarCustomizerScreen extends StatefulWidget {
-  const AvatarCustomizerScreen({super.key});
+  const AvatarCustomizerScreen({
+    super.key,
+    this.embedded = false,
+    this.darkChrome = false,
+    this.initialConfig,
+    this.displayName,
+    this.confirmLabel,
+    this.busy = false,
+    this.onConfigChanged,
+    this.onConfirm,
+    this.onSkip,
+  });
+
+  /// When true, renders as a non-Scaffold, non-nested-scroll editor body
+  /// suitable for embedding directly inside `/register` Step 3.
+  final bool embedded;
+
+  /// Applies local OLED dark styling (used in `/register` without altering
+  /// Samay's global light-mode `app_tokens.dart`).
+  final bool darkChrome;
+
+  /// Optional initial avatar config (defaults to `app.profile.avatar`).
+  final AvatarConfig? initialConfig;
+
+  /// Optional preview display name (used before the user profile exists).
+  final String? displayName;
+
+  /// Custom primary button label for embedded onboarding mode.
+  final String? confirmLabel;
+
+  /// Disables actions and displays a spinner on the primary button.
+  final bool busy;
+
+  /// Fired whenever the user updates their draft avatar (edits, undo, redo,
+  /// randomize, preset, reset).
+  final ValueChanged<AvatarConfig>? onConfigChanged;
+
+  /// Called instead of saving immediately to Supabase when embedded.
+  final ValueChanged<AvatarConfig>? onConfirm;
+
+  /// Optional secondary skip action rendered below the confirm button.
+  final VoidCallback? onSkip;
 
   @override
   State<AvatarCustomizerScreen> createState() => _AvatarCustomizerScreenState();
@@ -52,17 +156,28 @@ class _AvatarCustomizerScreenState extends State<AvatarCustomizerScreen> {
   bool _allowLeaveOnce = false;
   String? _hairSuggestionPrompt;
 
-  List<AvatarConfig?> _savedSlots = List<AvatarConfig?>.filled(_maxSavedSlots, null);
+  List<AvatarConfig?> _savedSlots = List<AvatarConfig?>.filled(
+    _maxSavedSlots,
+    null,
+  );
   final math.Random _rng = math.Random();
 
   @override
   void initState() {
     super.initState();
     final app = context.read<AppController>();
-    _initial = app.profile.avatar;
+    _initial = widget.initialConfig ?? app.profile.avatar;
     _draft = _initial;
-    _loadSavedSlots(app.profile.id);
+    if (widget.darkChrome || app.tokens.isDark) {
+      _darkStagePreview = true;
+    }
+    if (!widget.embedded) {
+      _loadSavedSlots(app.profile.id);
+    }
   }
+
+  AppThemeTokens _effectiveTokens(AppController app) =>
+      widget.darkChrome ? _avatarDarkTokens : app.tokens;
 
   String _slotsPrefsKey(String userId) => 'samay_avatar_saved_looks_$userId';
 
@@ -107,6 +222,7 @@ class _AvatarCustomizerScreenState extends State<AvatarCustomizerScreen> {
         _hairSuggestionPrompt = null;
       }
     });
+    widget.onConfigChanged?.call(next);
   }
 
   void _undo() {
@@ -116,6 +232,7 @@ class _AvatarCustomizerScreenState extends State<AvatarCustomizerScreen> {
       _draft = _undoStack.removeLast();
       _hairSuggestionPrompt = null;
     });
+    widget.onConfigChanged?.call(_draft);
   }
 
   void _redo() {
@@ -125,6 +242,7 @@ class _AvatarCustomizerScreenState extends State<AvatarCustomizerScreen> {
       _draft = _redoStack.removeLast();
       _hairSuggestionPrompt = null;
     });
+    widget.onConfigChanged?.call(_draft);
   }
 
   void _toggleTabLock(_CustomizerTab tab) {
@@ -148,11 +266,13 @@ class _AvatarCustomizerScreenState extends State<AvatarCustomizerScreen> {
     final nextSkin = _lockedTabs.contains(_CustomizerTab.skin)
         ? _draft.skinColor
         : AvatarConfig
-            .skinPalette[_rng.nextInt(AvatarConfig.skinPalette.length)]
-            .hex;
+              .skinPalette[_rng.nextInt(AvatarConfig.skinPalette.length)]
+              .hex;
     final nextCheek = _lockedTabs.contains(_CustomizerTab.skin)
         ? _draft.cheekDetail
-        : AvatarCheekDetail.values[_rng.nextInt(AvatarCheekDetail.values.length)];
+        : AvatarCheekDetail.values[_rng.nextInt(
+            AvatarCheekDetail.values.length,
+          )];
 
     final genderHairs = AvatarHairStyle.values
         .where(
@@ -165,15 +285,15 @@ class _AvatarCustomizerScreenState extends State<AvatarCustomizerScreen> {
     final nextHairColor = _lockedTabs.contains(_CustomizerTab.hair)
         ? _draft.hairColor
         : AvatarConfig
-            .hairPalette[_rng.nextInt(AvatarConfig.hairPalette.length)]
-            .hex;
+              .hairPalette[_rng.nextInt(AvatarConfig.hairPalette.length)]
+              .hex;
     final nextHairHighlight = _lockedTabs.contains(_CustomizerTab.hair)
         ? _draft.hairHighlightColor
         : (_rng.nextInt(4) == 0
-            ? AvatarConfig
-                .hairPalette[_rng.nextInt(AvatarConfig.hairPalette.length)]
-                .hex
-            : '');
+              ? AvatarConfig
+                    .hairPalette[_rng.nextInt(AvatarConfig.hairPalette.length)]
+                    .hex
+              : '');
 
     final nextEye = _lockedTabs.contains(_CustomizerTab.face)
         ? _draft.eyeStyle
@@ -181,12 +301,13 @@ class _AvatarCustomizerScreenState extends State<AvatarCustomizerScreen> {
     final nextEyeColor = _lockedTabs.contains(_CustomizerTab.face)
         ? _draft.eyeColor
         : AvatarConfig
-            .eyePalette[_rng.nextInt(AvatarConfig.eyePalette.length)]
-            .hex;
+              .eyePalette[_rng.nextInt(AvatarConfig.eyePalette.length)]
+              .hex;
     final nextBrow = _lockedTabs.contains(_CustomizerTab.face)
         ? _draft.eyebrowStyle
-        : AvatarEyebrowStyle
-            .values[_rng.nextInt(AvatarEyebrowStyle.values.length)];
+        : AvatarEyebrowStyle.values[_rng.nextInt(
+            AvatarEyebrowStyle.values.length,
+          )];
     final nextNose = _lockedTabs.contains(_CustomizerTab.face)
         ? _draft.noseStyle
         : AvatarNoseStyle.values[_rng.nextInt(AvatarNoseStyle.values.length)];
@@ -197,9 +318,9 @@ class _AvatarCustomizerScreenState extends State<AvatarCustomizerScreen> {
     final nextBeard = _lockedTabs.contains(_CustomizerTab.beard)
         ? _draft.facialHair
         : (nextGender == AvatarGender.female || _rng.nextInt(3) != 0
-            ? AvatarFacialHair.none
-            : AvatarFacialHair
-                .values[1 + _rng.nextInt(AvatarFacialHair.values.length - 1)]);
+              ? AvatarFacialHair.none
+              : AvatarFacialHair.values[1 +
+                    _rng.nextInt(AvatarFacialHair.values.length - 1)]);
     final nextBeardColor = _lockedTabs.contains(_CustomizerTab.beard)
         ? _draft.facialHairColor
         : '';
@@ -210,8 +331,8 @@ class _AvatarCustomizerScreenState extends State<AvatarCustomizerScreen> {
     final nextShirtColor = _lockedTabs.contains(_CustomizerTab.shirt)
         ? _draft.shirtColor
         : AvatarConfig
-            .shirtPalette[_rng.nextInt(AvatarConfig.shirtPalette.length)]
-            .hex;
+              .shirtPalette[_rng.nextInt(AvatarConfig.shirtPalette.length)]
+              .hex;
     final nextShirtAccent = _lockedTabs.contains(_CustomizerTab.shirt)
         ? _draft.shirtAccentColor
         : (_rng.nextBool() ? '' : '#F8FAFC');
@@ -219,29 +340,29 @@ class _AvatarCustomizerScreenState extends State<AvatarCustomizerScreen> {
     final nextEyewear = _lockedTabs.contains(_CustomizerTab.gear)
         ? _draft.eyewear
         : (_rng.nextInt(3) == 0
-            ? AvatarEyewear
-                .values[1 + _rng.nextInt(AvatarEyewear.values.length - 1)]
-            : AvatarEyewear.none);
+              ? AvatarEyewear.values[1 +
+                    _rng.nextInt(AvatarEyewear.values.length - 1)]
+              : AvatarEyewear.none);
     final nextEyewearColor = _lockedTabs.contains(_CustomizerTab.gear)
         ? _draft.eyewearColor
         : AvatarConfig
-            .eyewearPalette[_rng.nextInt(AvatarConfig.eyewearPalette.length)]
-            .hex;
+              .eyewearPalette[_rng.nextInt(AvatarConfig.eyewearPalette.length)]
+              .hex;
     final nextHeadwear = _lockedTabs.contains(_CustomizerTab.gear)
         ? _draft.headwear
         : (_rng.nextInt(4) == 0
-            ? AvatarHeadwear
-                .values[1 + _rng.nextInt(AvatarHeadwear.values.length - 1)]
-            : AvatarHeadwear.none);
+              ? AvatarHeadwear.values[1 +
+                    _rng.nextInt(AvatarHeadwear.values.length - 1)]
+              : AvatarHeadwear.none);
     final nextHeadwearColor = _lockedTabs.contains(_CustomizerTab.gear)
         ? _draft.headwearColor
         : '';
     final nextEarwear = _lockedTabs.contains(_CustomizerTab.gear)
         ? _draft.earwear
         : (_rng.nextInt(4) == 0
-            ? AvatarEarwear
-                .values[1 + _rng.nextInt(AvatarEarwear.values.length - 1)]
-            : AvatarEarwear.none);
+              ? AvatarEarwear.values[1 +
+                    _rng.nextInt(AvatarEarwear.values.length - 1)]
+              : AvatarEarwear.none);
 
     final nextBgStyle = _lockedTabs.contains(_CustomizerTab.backdrop)
         ? _draft.bgStyle
@@ -249,8 +370,8 @@ class _AvatarCustomizerScreenState extends State<AvatarCustomizerScreen> {
     final nextBgColor = _lockedTabs.contains(_CustomizerTab.backdrop)
         ? _draft.bgColor
         : AvatarConfig
-            .bgPalette[_rng.nextInt(AvatarConfig.bgPalette.length)]
-            .hex;
+              .bgPalette[_rng.nextInt(AvatarConfig.bgPalette.length)]
+              .hex;
 
     _updateDraft(
       AvatarConfig(
@@ -283,6 +404,10 @@ class _AvatarCustomizerScreenState extends State<AvatarCustomizerScreen> {
   }
 
   void _resetToDemo() {
+    if (widget.embedded && widget.initialConfig != null) {
+      _updateDraft(widget.initialConfig!);
+      return;
+    }
     final seed = context.read<AppController>().profile.id;
     _updateDraft(AvatarConfig.demoForSeed(seed));
   }
@@ -323,7 +448,7 @@ class _AvatarCustomizerScreenState extends State<AvatarCustomizerScreen> {
       return;
     }
     final app = context.read<AppController>();
-    final tokens = app.tokens;
+    final tokens = _effectiveTokens(app);
     final decision = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -394,7 +519,7 @@ class _AvatarCustomizerScreenState extends State<AvatarCustomizerScreen> {
     var hsv = HSVColor.fromColor(initial);
     final hexCtrl = TextEditingController(text: colorToHex(initial));
     final app = context.read<AppController>();
-    final tokens = app.tokens;
+    final tokens = _effectiveTokens(app);
 
     final chosenHex = await showModalBottomSheet<String>(
       context: context,
@@ -426,7 +551,10 @@ class _AvatarCustomizerScreenState extends State<AvatarCustomizerScreen> {
                       decoration: BoxDecoration(
                         color: currentColor,
                         shape: BoxShape.circle,
-                        border: Border.all(color: tokens.surfaceBorder, width: 1.5),
+                        border: Border.all(
+                          color: tokens.surfaceBorder,
+                          width: 1.5,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -549,7 +677,9 @@ class _AvatarCustomizerScreenState extends State<AvatarCustomizerScreen> {
                           final clean = val.trim();
                           if (RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(clean)) {
                             final parsed = parseAvatarHex(clean, currentColor);
-                            setModalState(() => hsv = HSVColor.fromColor(parsed));
+                            setModalState(
+                              () => hsv = HSVColor.fromColor(parsed),
+                            );
                           }
                         },
                       ),
@@ -592,7 +722,7 @@ class _AvatarCustomizerScreenState extends State<AvatarCustomizerScreen> {
 
   Future<void> _openPresetsAndLooksSheet() async {
     final app = context.read<AppController>();
-    final tokens = app.tokens;
+    final tokens = _effectiveTokens(app);
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -600,59 +730,184 @@ class _AvatarCustomizerScreenState extends State<AvatarCustomizerScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
       ),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) => DraggableScrollableSheet(
-          initialChildSize: 0.72,
-          maxChildSize: 0.9,
-          minChildSize: 0.45,
-          expand: false,
-          builder: (_, scrollCtrl) => ListView(
-            controller: scrollCtrl,
-            padding: const EdgeInsets.fromLTRB(18, 16, 18, 24),
-            children: [
-              Row(
-                children: [
-                  Icon(LucideIcons.sparkles, size: 18, color: tokens.accentText),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Campus Looks & Saved Slots',
-                      style: app.fontStyle(
-                        fontSize: 16.5,
-                        fontWeight: FontWeight.w700,
-                        color: tokens.inkPrimary,
+      builder: (ctx) => _AvatarEditorTokens(
+        tokens: tokens,
+        child: StatefulBuilder(
+          builder: (ctx, setSheetState) => DraggableScrollableSheet(
+            initialChildSize: 0.72,
+            maxChildSize: 0.9,
+            minChildSize: 0.45,
+            expand: false,
+            builder: (_, scrollCtrl) => ListView(
+              controller: scrollCtrl,
+              padding: const EdgeInsets.fromLTRB(18, 16, 18, 24),
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      LucideIcons.sparkles,
+                      size: 18,
+                      color: tokens.accentText,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Campus Looks & Saved Slots',
+                        style: app.fontStyle(
+                          fontSize: 16.5,
+                          fontWeight: FontWeight.w700,
+                          color: tokens.inkPrimary,
+                        ),
                       ),
                     ),
-                  ),
-                  IconButton(
-                    onPressed: () => Navigator.of(ctx).pop(),
-                    icon: Icon(LucideIcons.x, size: 18, color: tokens.inkSecondary),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'Save up to $_maxSavedSlots favorite looks locally or apply a curated campus archetype.',
-                style: app.fontStyle(fontSize: 12.5, color: tokens.inkSecondary),
-              ),
-              const SizedBox(height: 14),
-              Text(
-                'My Saved Looks',
-                style: app.fontStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w700,
-                  color: tokens.inkPrimary,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: List.generate(_maxSavedSlots, (slotIdx) {
-                  final saved = _savedSlots[slotIdx];
-                  return Expanded(
-                    child: Padding(
-                      padding: EdgeInsets.only(
-                        right: slotIdx == _maxSavedSlots - 1 ? 0 : 8,
+                    IconButton(
+                      onPressed: () => Navigator.of(ctx).pop(),
+                      icon: Icon(
+                        LucideIcons.x,
+                        size: 18,
+                        color: tokens.inkSecondary,
                       ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  widget.embedded
+                      ? 'Apply a curated campus archetype to start from.'
+                      : 'Save up to $_maxSavedSlots favorite looks locally or apply a curated campus archetype.',
+                  style: app.fontStyle(
+                    fontSize: 12.5,
+                    color: tokens.inkSecondary,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                if (!widget.embedded) ...[
+                  Text(
+                    'My Saved Looks',
+                    style: app.fontStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: tokens.inkPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: List.generate(_maxSavedSlots, (slotIdx) {
+                      final saved = _savedSlots[slotIdx];
+                      return Expanded(
+                        child: Padding(
+                          padding: EdgeInsets.only(
+                            right: slotIdx == _maxSavedSlots - 1 ? 0 : 8,
+                          ),
+                          child: Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: tokens.surfaceElevated,
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(color: tokens.surfaceBorder),
+                            ),
+                            child: Column(
+                              children: [
+                                if (saved != null)
+                                  SamayAvatarWidget(
+                                    config: saved,
+                                    size: 54,
+                                    borderRadius: 16,
+                                    onTap: () {
+                                      _updateDraft(saved);
+                                      Navigator.of(ctx).pop();
+                                    },
+                                  )
+                                else
+                                  Container(
+                                    width: 54,
+                                    height: 54,
+                                    decoration: BoxDecoration(
+                                      color: tokens.surface,
+                                      borderRadius: BorderRadius.circular(16),
+                                      border: Border.all(
+                                        color: tokens.surfaceBorder,
+                                      ),
+                                    ),
+                                    child: Icon(
+                                      LucideIcons.bookmarkPlus,
+                                      size: 20,
+                                      color: tokens.inkMuted,
+                                    ),
+                                  ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  'Slot ${slotIdx + 1}',
+                                  style: app.fontStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: tokens.inkPrimary,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    InkWell(
+                                      onTap: () {
+                                        setState(
+                                          () => _savedSlots[slotIdx] = _draft,
+                                        );
+                                        setSheetState(() {});
+                                        _persistSavedSlots();
+                                        app.showToast(
+                                          'Saved look to Slot ${slotIdx + 1}',
+                                        );
+                                      },
+                                      child: Text(
+                                        saved == null
+                                            ? 'Save Here'
+                                            : 'Overwrite',
+                                        style: app.fontStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w700,
+                                          color: tokens.accentText,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    }),
+                  ),
+                  const SizedBox(height: 18),
+                ],
+                Text(
+                  'Curated Campus Presets',
+                  style: app.fontStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: tokens.inkPrimary,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    mainAxisSpacing: 8,
+                    crossAxisSpacing: 8,
+                    childAspectRatio: 1.9,
+                  ),
+                  itemCount: AvatarConfig.presets.length,
+                  itemBuilder: (_, idx) {
+                    final preset = AvatarConfig.presets[idx];
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(18),
+                      onTap: () {
+                        _updateDraft(preset.config);
+                        Navigator.of(ctx).pop();
+                      },
                       child: Container(
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
@@ -660,559 +915,272 @@ class _AvatarCustomizerScreenState extends State<AvatarCustomizerScreen> {
                           borderRadius: BorderRadius.circular(18),
                           border: Border.all(color: tokens.surfaceBorder),
                         ),
-                        child: Column(
+                        child: Row(
                           children: [
-                            if (saved != null)
-                              SamayAvatarWidget(
-                                config: saved,
-                                size: 54,
-                                borderRadius: 16,
-                                onTap: () {
-                                  _updateDraft(saved);
-                                  Navigator.of(ctx).pop();
-                                },
-                              )
-                            else
-                              Container(
-                                width: 54,
-                                height: 54,
-                                decoration: BoxDecoration(
-                                  color: tokens.surface,
-                                  borderRadius: BorderRadius.circular(16),
-                                  border: Border.all(color: tokens.surfaceBorder),
-                                ),
-                                child: Icon(
-                                  LucideIcons.bookmarkPlus,
-                                  size: 20,
-                                  color: tokens.inkMuted,
-                                ),
-                              ),
-                            const SizedBox(height: 6),
-                            Text(
-                              'Slot ${slotIdx + 1}',
-                              style: app.fontStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w700,
-                                color: tokens.inkPrimary,
-                              ),
+                            SamayAvatarWidget(
+                              config: preset.config,
+                              size: 46,
+                              borderRadius: 14,
                             ),
-                            const SizedBox(height: 4),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                InkWell(
-                                  onTap: () {
-                                    setState(() => _savedSlots[slotIdx] = _draft);
-                                    setSheetState(() {});
-                                    _persistSavedSlots();
-                                    app.showToast('Saved look to Slot ${slotIdx + 1}');
-                                  },
-                                  child: Text(
-                                    saved == null ? 'Save Here' : 'Overwrite',
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Text(
+                                    preset.label,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: app.fontStyle(
-                                      fontSize: 11,
+                                      fontSize: 12.5,
                                       fontWeight: FontWeight.w700,
-                                      color: tokens.accentText,
+                                      color: tokens.inkPrimary,
                                     ),
                                   ),
-                                ),
-                              ],
+                                  Text(
+                                    preset.subtitle,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: app.fontStyle(
+                                      fontSize: 10.5,
+                                      color: tokens.inkSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ],
                         ),
                       ),
-                    ),
-                  );
-                }),
-              ),
-              const SizedBox(height: 18),
-              Text(
-                'Curated Campus Presets',
-                style: app.fontStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w700,
-                  color: tokens.inkPrimary,
+                    );
+                  },
                 ),
-              ),
-              const SizedBox(height: 8),
-              GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  mainAxisSpacing: 8,
-                  crossAxisSpacing: 8,
-                  childAspectRatio: 1.9,
-                ),
-                itemCount: AvatarConfig.presets.length,
-                itemBuilder: (_, idx) {
-                  final preset = AvatarConfig.presets[idx];
-                  return InkWell(
-                    borderRadius: BorderRadius.circular(18),
-                    onTap: () {
-                      _updateDraft(preset.config);
-                      Navigator.of(ctx).pop();
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: tokens.surfaceElevated,
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: tokens.surfaceBorder),
-                      ),
-                      child: Row(
-                        children: [
-                          SamayAvatarWidget(
-                            config: preset.config,
-                            size: 46,
-                            borderRadius: 14,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Text(
-                                  preset.label,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: app.fontStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: tokens.inkPrimary,
-                                  ),
-                                ),
-                                Text(
-                                  preset.subtitle,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: app.fontStyle(
-                                    fontSize: 10.5,
-                                    color: tokens.inkSecondary,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final app = context.watch<AppController>();
-    final tokens = app.tokens;
-    final hasChanges = _draft != _initial;
-    final stageBg = _darkStagePreview ? const Color(0xFF0F172A) : tokens.surface;
-    final stageInk = _darkStagePreview ? Colors.white : tokens.inkPrimary;
-    final stageSub =
-        _darkStagePreview ? const Color(0xFF94A3B8) : tokens.inkSecondary;
-
-    return PopScope(
-      canPop: _allowLeaveOnce || !hasChanges,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && !_allowLeaveOnce && hasChanges) {
-          _handleBackRequest();
-        }
-      },
-      child: Scaffold(
-        backgroundColor: tokens.canvas,
-        body: Stack(
-          children: [
-            const AtomBackground(),
-            SafeArea(
-              child: Column(
+  Widget _buildPreviewStage(
+    AppController app,
+    AppThemeTokens tokens, {
+    required Color stageBg,
+    required Color stageInk,
+    required Color stageSub,
+    required String previewName,
+    required double avatarSize,
+  }) {
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(
+        color: stageBg,
+        borderRadius: BorderRadius.circular(widget.darkChrome ? 18 : 24),
+        border: Border.all(
+          color: widget.darkChrome
+              ? tokens.surfaceBorder
+              : (_darkStagePreview
+                    ? const Color(0xFF334155)
+                    : tokens.surfaceBorder),
+        ),
+      ),
+      child: Column(
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              _StageMiniPill(
+                app: app,
+                icon: LucideIcons.bookmark,
+                label: 'Looks',
+                dark: _darkStagePreview,
+                onTap: _openPresetsAndLooksSheet,
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  // Top Bar with Undo / Redo / Randomize
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(10, 8, 12, 4),
-                    child: Row(
-                      children: [
-                        IconButton(
-                          onPressed: _handleBackRequest,
-                          icon: Icon(
-                            LucideIcons.arrowLeft,
-                            color: tokens.inkPrimary,
-                          ),
-                        ),
-                        Expanded(
-                          child: Text(
-                            'Customize Avatar',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: app.fontStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w700,
-                              color: tokens.inkPrimary,
-                            ),
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: 'Undo',
-                          onPressed: _undoStack.isEmpty ? null : _undo,
-                          icon: Icon(
-                            LucideIcons.undo2,
-                            size: 18,
-                            color: _undoStack.isEmpty
-                                ? tokens.inkMuted
-                                : tokens.inkPrimary,
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: 'Redo',
-                          onPressed: _redoStack.isEmpty ? null : _redo,
-                          icon: Icon(
-                            LucideIcons.redo2,
-                            size: 18,
-                            color: _redoStack.isEmpty
-                                ? tokens.inkMuted
-                                : tokens.inkPrimary,
-                          ),
-                        ),
-                        InkWell(
-                          onTap: _randomize,
-                          borderRadius: BorderRadius.circular(9999),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 11,
-                              vertical: 7,
-                            ),
-                            decoration: BoxDecoration(
-                              color: tokens.accentSoft,
-                              borderRadius: BorderRadius.circular(9999),
-                              border: Border.all(color: tokens.accentBorder),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  LucideIcons.shuffle,
-                                  size: 13.5,
-                                  color: tokens.accentText,
-                                ),
-                                const SizedBox(width: 5),
-                                Text(
-                                  'Random',
-                                  style: app.fontStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                    color: tokens.accentText,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+                  _StageMiniPill(
+                    app: app,
+                    icon: _showSizeCheck
+                        ? LucideIcons.maximize2
+                        : LucideIcons.messageCircle,
+                    label: _showSizeCheck ? 'Studio' : 'Chat Size',
+                    dark: _darkStagePreview,
+                    onTap: () =>
+                        setState(() => _showSizeCheck = !_showSizeCheck),
                   ),
-
-                  // Interactive Live Preview Stage
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
-                      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-                      decoration: BoxDecoration(
-                        color: stageBg,
-                        borderRadius: BorderRadius.circular(24),
-                        border: Border.all(
-                          color: _darkStagePreview
-                              ? const Color(0xFF334155)
-                              : tokens.surfaceBorder,
-                        ),
-                      ),
-                      child: Column(
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              _StageMiniPill(
-                                app: app,
-                                icon: LucideIcons.bookmark,
-                                label: 'Looks',
-                                dark: _darkStagePreview,
-                                onTap: _openPresetsAndLooksSheet,
-                              ),
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  _StageMiniPill(
-                                    app: app,
-                                    icon: _showSizeCheck
-                                        ? LucideIcons.maximize2
-                                        : LucideIcons.messageCircle,
-                                    label:
-                                        _showSizeCheck ? 'Studio' : 'Chat Size',
-                                    dark: _darkStagePreview,
-                                    onTap: () => setState(
-                                      () => _showSizeCheck = !_showSizeCheck,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  _StageMiniPill(
-                                    app: app,
-                                    icon: _darkStagePreview
-                                        ? LucideIcons.sun
-                                        : LucideIcons.moon,
-                                    label: _darkStagePreview ? 'Light' : 'Dark',
-                                    dark: _darkStagePreview,
-                                    onTap: () => setState(
-                                      () => _darkStagePreview =
-                                          !_darkStagePreview,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          if (!_showSizeCheck)
-                            SamayAvatarWidget(
-                              config: _draft,
-                              size: 132,
-                              borderRadius: 40,
-                              borderColor: tokens.accentBorder,
-                              borderWidth: 2,
-                              interactive: true,
-                            )
-                          else
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                SamayAvatarWidget(
-                                  config: _draft,
-                                  size: 108,
-                                  borderRadius: 34,
-                                  borderColor: tokens.accentBorder,
-                                  borderWidth: 1.8,
-                                  interactive: true,
-                                ),
-                                const SizedBox(width: 14),
-                                Column(
-                                  children: [
-                                    SamayAvatarWidget(
-                                      config: _draft,
-                                      size: 46,
-                                      borderRadius: 15,
-                                      showOnlineDot: true,
-                                      isOnline: true,
-                                      onlineDotBgColor: stageBg,
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      '46px Member',
-                                      style: app.fontStyle(
-                                        fontSize: 10,
-                                        color: stageSub,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(width: 12),
-                                Column(
-                                  children: [
-                                    SamayAvatarWidget(
-                                      config: _draft,
-                                      size: 28,
-                                      isCircle: true,
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      '28px Chat',
-                                      style: app.fontStyle(
-                                        fontSize: 10,
-                                        color: stageSub,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          const SizedBox(height: 8),
-                          Text(
-                            app.profile.fullName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: app.fontStyle(
-                              fontSize: 14.5,
-                              fontWeight: FontWeight.w700,
-                              color: stageInk,
-                            ),
-                          ),
-                          Text(
-                            '${_draft.gender.displayLabel} • ${_draft.hairStyle.displayLabel} • ${_draft.shirtStyle.displayLabel}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: app.fontStyle(fontSize: 11.5, color: stageSub),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-
-                  // Wrapped Category Tabs (8 crystal-clear tabs, zero hidden horizontal scroll)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    child: Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      alignment: WrapAlignment.center,
-                      children: _CustomizerTab.values.map((t) {
-                        final selected = _tab == t;
-                        final locked = _lockedTabs.contains(t);
-                        return GestureDetector(
-                          onTap: () => setState(() => _tab = t),
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 160),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 6,
-                            ),
-                            decoration: BoxDecoration(
-                              color: selected ? tokens.accent : tokens.surface,
-                              borderRadius: BorderRadius.circular(9999),
-                              border: Border.all(
-                                color: selected
-                                    ? tokens.accent
-                                    : (locked
-                                        ? tokens.accentBorder
-                                        : tokens.surfaceBorder),
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  t.icon,
-                                  size: 13,
-                                  color: selected
-                                      ? tokens.accentInk
-                                      : tokens.inkSecondary,
-                                ),
-                                const SizedBox(width: 4.5),
-                                Text(
-                                  t.label,
-                                  style: app.fontStyle(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: selected
-                                        ? tokens.accentInk
-                                        : tokens.inkBody,
-                                  ),
-                                ),
-                                if (locked) ...[
-                                  const SizedBox(width: 3),
-                                  Icon(
-                                    LucideIcons.lock,
-                                    size: 10.5,
-                                    color: selected
-                                        ? tokens.accentInk
-                                        : tokens.accentText,
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        );
-                      }).toList(),
-                    ),
-                  ),
-
-                  // Active Controls Panel
-                  Expanded(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
-                      child: _buildCategoryControls(app, tokens),
-                    ),
-                  ),
-
-                  // Bottom Save Bar
-                  Container(
-                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
-                    decoration: BoxDecoration(
-                      color: tokens.surface,
-                      border: Border(
-                        top: BorderSide(color: tokens.surfaceBorder),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        OutlinedButton.icon(
-                          onPressed: _saving ? null : _resetToDemo,
-                          icon: Icon(
-                            LucideIcons.rotateCcw,
-                            size: 14.5,
-                            color: tokens.inkSecondary,
-                          ),
-                          label: Text(
-                            'Demo Reset',
-                            style: app.fontStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                              color: tokens.inkSecondary,
-                            ),
-                          ),
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 13,
-                            ),
-                            side: BorderSide(color: tokens.surfaceBorder),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: FilledButton.icon(
-                            onPressed: _saving ? null : () => _save(),
-                            icon: _saving
-                                ? SizedBox(
-                                    width: 16,
-                                    height: 16,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: tokens.accentInk,
-                                    ),
-                                  )
-                                : const Icon(LucideIcons.check, size: 17),
-                            label: Text(
-                              _saving
-                                  ? 'Saving...'
-                                  : (hasChanges ? 'Save Avatar' : 'Done'),
-                              style: app.fontStyle(
-                                fontSize: 14.5,
-                                fontWeight: FontWeight.w700,
-                                color: tokens.accentInk,
-                              ),
-                            ),
-                            style: FilledButton.styleFrom(
-                              backgroundColor: tokens.accent,
-                              foregroundColor: tokens.accentInk,
-                              padding: const EdgeInsets.symmetric(vertical: 13),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+                  const SizedBox(width: 6),
+                  _StageMiniPill(
+                    app: app,
+                    icon: _darkStagePreview
+                        ? LucideIcons.sun
+                        : LucideIcons.moon,
+                    label: _darkStagePreview ? 'Light' : 'Dark',
+                    dark: _darkStagePreview,
+                    onTap: () =>
+                        setState(() => _darkStagePreview = !_darkStagePreview),
                   ),
                 ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (!_showSizeCheck)
+            SamayAvatarWidget(
+              config: _draft,
+              size: avatarSize,
+              borderRadius: avatarSize * 0.30,
+              borderColor: tokens.accentBorder,
+              borderWidth: 2,
+              interactive: true,
+            )
+          else
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                SamayAvatarWidget(
+                  config: _draft,
+                  size: 100,
+                  borderRadius: 30,
+                  borderColor: tokens.accentBorder,
+                  borderWidth: 1.8,
+                  interactive: true,
+                ),
+                const SizedBox(width: 14),
+                Column(
+                  children: [
+                    SamayAvatarWidget(
+                      config: _draft,
+                      size: 46,
+                      borderRadius: 15,
+                      showOnlineDot: true,
+                      isOnline: true,
+                      onlineDotBgColor: stageBg,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '46px Member',
+                      style: app.fontStyle(fontSize: 10, color: stageSub),
+                    ),
+                  ],
+                ),
+                const SizedBox(width: 12),
+                Column(
+                  children: [
+                    SamayAvatarWidget(config: _draft, size: 28, isCircle: true),
+                    const SizedBox(height: 4),
+                    Text(
+                      '28px Chat',
+                      style: app.fontStyle(fontSize: 10, color: stageSub),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          const SizedBox(height: 8),
+          if (previewName.isNotEmpty)
+            Text(
+              previewName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: app.fontStyle(
+                fontSize: 14.5,
+                fontWeight: FontWeight.w700,
+                color: stageInk,
+              ),
+            ),
+          Text(
+            '${_draft.gender.displayLabel} • ${_draft.hairStyle.displayLabel} • ${_draft.shirtStyle.displayLabel}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: app.fontStyle(fontSize: 11.5, color: stageSub),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCategoryTabChips(AppController app, AppThemeTokens tokens) {
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      alignment: WrapAlignment.center,
+      children: _CustomizerTab.values.map((t) {
+        final selected = _tab == t;
+        final locked = _lockedTabs.contains(t);
+        return GestureDetector(
+          onTap: () => setState(() => _tab = t),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: selected ? tokens.accent : tokens.surfaceElevated,
+              borderRadius: BorderRadius.circular(9999),
+              border: Border.all(
+                color: selected
+                    ? tokens.accent
+                    : (locked ? tokens.accentBorder : tokens.surfaceBorder),
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  t.icon,
+                  size: 13,
+                  color: selected ? tokens.accentInk : tokens.inkSecondary,
+                ),
+                const SizedBox(width: 4.5),
+                Text(
+                  t.label,
+                  style: app.fontStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: selected ? tokens.accentInk : tokens.inkBody,
+                  ),
+                ),
+                if (locked) ...[
+                  const SizedBox(width: 3),
+                  Icon(
+                    LucideIcons.lock,
+                    size: 10.5,
+                    color: selected ? tokens.accentInk : tokens.accentText,
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+      }).toList(),
+    );
+  }
+
+  Widget _buildRandomPill(AppController app, AppThemeTokens tokens) {
+    return InkWell(
+      onTap: widget.busy ? null : _randomize,
+      borderRadius: BorderRadius.circular(9999),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+        decoration: BoxDecoration(
+          color: tokens.accentSoft,
+          borderRadius: BorderRadius.circular(9999),
+          border: Border.all(color: tokens.accentBorder),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(LucideIcons.shuffle, size: 13.5, color: tokens.accentText),
+            const SizedBox(width: 5),
+            Text(
+              'Random',
+              style: app.fontStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: tokens.accentText,
               ),
             ),
           ],
@@ -1221,7 +1189,367 @@ class _AvatarCustomizerScreenState extends State<AvatarCustomizerScreen> {
     );
   }
 
-  Widget _lockTrailing(AppController app, AppThemeTokens tokens, _CustomizerTab tab) {
+  @override
+  Widget build(BuildContext context) {
+    final app = context.watch<AppController>();
+    final tokens = _effectiveTokens(app);
+    final hasChanges = _draft != _initial;
+    final stageBg = _darkStagePreview
+        ? (widget.darkChrome
+              ? const Color(0xFF111319)
+              : const Color(0xFF0F172A))
+        : (widget.darkChrome ? const Color(0xFFF4F4F5) : tokens.surface);
+    final stageInk = _darkStagePreview
+        ? Colors.white
+        : (widget.darkChrome ? const Color(0xFF141414) : tokens.inkPrimary);
+    final stageSub = _darkStagePreview
+        ? const Color(0xFF94A3B8)
+        : (widget.darkChrome ? const Color(0xFF52525B) : tokens.inkSecondary);
+    final previewName = (widget.displayName?.trim().isNotEmpty ?? false)
+        ? widget.displayName!.trim()
+        : app.profile.fullName;
+
+    if (widget.embedded) {
+      final isBusy = widget.busy || _saving;
+      return _AvatarEditorTokens(
+        tokens: tokens,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Text(
+                  'Your Avatar',
+                  style: app.fontStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: tokens.inkSecondary,
+                  ),
+                ),
+                const Spacer(),
+                IconButton(
+                  tooltip: 'Undo',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: _undoStack.isEmpty || isBusy ? null : _undo,
+                  icon: Icon(
+                    LucideIcons.undo2,
+                    size: 16,
+                    color: _undoStack.isEmpty
+                        ? tokens.inkMuted
+                        : tokens.inkPrimary,
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Redo',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: _redoStack.isEmpty || isBusy ? null : _redo,
+                  icon: Icon(
+                    LucideIcons.redo2,
+                    size: 16,
+                    color: _redoStack.isEmpty
+                        ? tokens.inkMuted
+                        : tokens.inkPrimary,
+                  ),
+                ),
+                const SizedBox(width: 2),
+                _buildRandomPill(app, tokens),
+              ],
+            ),
+            const SizedBox(height: 8),
+            _buildPreviewStage(
+              app,
+              tokens,
+              stageBg: stageBg,
+              stageInk: stageInk,
+              stageSub: stageSub,
+              previewName: previewName,
+              avatarSize: 112,
+            ),
+            const SizedBox(height: 12),
+            _buildCategoryTabChips(app, tokens),
+            const SizedBox(height: 12),
+            _buildCategoryControls(app, tokens),
+            const SizedBox(height: 18),
+            Row(
+              children: [
+                Tooltip(
+                  message: 'Reset to starter avatar',
+                  child: SizedBox(
+                    width: 48,
+                    height: 52,
+                    child: OutlinedButton(
+                      onPressed: isBusy ? null : _resetToDemo,
+                      style: OutlinedButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        side: BorderSide(color: tokens.surfaceBorder),
+                        shape: const StadiumBorder(),
+                      ),
+                      child: Icon(
+                        LucideIcons.rotateCcw,
+                        size: 16,
+                        color: tokens.inkSecondary,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: SizedBox(
+                    height: 52,
+                    child: FilledButton(
+                      onPressed: isBusy
+                          ? null
+                          : () => widget.onConfirm != null
+                                ? widget.onConfirm!(_draft)
+                                : _save(),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: tokens.accent,
+                        foregroundColor: tokens.accentInk,
+                        disabledBackgroundColor: tokens.accent.withValues(
+                          alpha: 0.4,
+                        ),
+                        elevation: 0,
+                        shape: const StadiumBorder(),
+                      ),
+                      child: isBusy
+                          ? SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: tokens.accentInk,
+                              ),
+                            )
+                          : Text(
+                              widget.confirmLabel ?? 'Create Account',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: app.fontStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                color: tokens.accentInk,
+                              ),
+                            ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (widget.onSkip != null) ...[
+              const SizedBox(height: 6),
+              Center(
+                child: TextButton(
+                  onPressed: isBusy ? null : widget.onSkip,
+                  style: TextButton.styleFrom(
+                    foregroundColor: tokens.inkSecondary,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
+                  ),
+                  child: Text(
+                    'Skip for now',
+                    style: app.fontStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      color: tokens.inkSecondary,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+
+    return PopScope(
+      canPop: _allowLeaveOnce || !hasChanges,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !_allowLeaveOnce && hasChanges) {
+          _handleBackRequest();
+        }
+      },
+      child: _AvatarEditorTokens(
+        tokens: tokens,
+        child: Scaffold(
+          backgroundColor: tokens.canvas,
+          body: Stack(
+            children: [
+              const AtomBackground(),
+              SafeArea(
+                child: Column(
+                  children: [
+                    // Top Bar with Undo / Redo / Randomize
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(10, 8, 12, 4),
+                      child: Row(
+                        children: [
+                          IconButton(
+                            onPressed: _handleBackRequest,
+                            icon: Icon(
+                              LucideIcons.arrowLeft,
+                              color: tokens.inkPrimary,
+                            ),
+                          ),
+                          Expanded(
+                            child: Text(
+                              'Customize Avatar',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: app.fontStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w700,
+                                color: tokens.inkPrimary,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Undo',
+                            onPressed: _undoStack.isEmpty ? null : _undo,
+                            icon: Icon(
+                              LucideIcons.undo2,
+                              size: 18,
+                              color: _undoStack.isEmpty
+                                  ? tokens.inkMuted
+                                  : tokens.inkPrimary,
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Redo',
+                            onPressed: _redoStack.isEmpty ? null : _redo,
+                            icon: Icon(
+                              LucideIcons.redo2,
+                              size: 18,
+                              color: _redoStack.isEmpty
+                                  ? tokens.inkMuted
+                                  : tokens.inkPrimary,
+                            ),
+                          ),
+                          _buildRandomPill(app, tokens),
+                        ],
+                      ),
+                    ),
+
+                    // Interactive Live Preview Stage
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                      child: _buildPreviewStage(
+                        app,
+                        tokens,
+                        stageBg: stageBg,
+                        stageInk: stageInk,
+                        stageSub: stageSub,
+                        previewName: previewName,
+                        avatarSize: 132,
+                      ),
+                    ),
+
+                    // Wrapped Category Tabs (8 crystal-clear tabs, zero hidden horizontal scroll)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      child: _buildCategoryTabChips(app, tokens),
+                    ),
+
+                    // Active Controls Panel
+                    Expanded(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+                        child: _buildCategoryControls(app, tokens),
+                      ),
+                    ),
+
+                    // Bottom Save Bar
+                    Container(
+                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+                      decoration: BoxDecoration(
+                        color: tokens.surface,
+                        border: Border(
+                          top: BorderSide(color: tokens.surfaceBorder),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          OutlinedButton.icon(
+                            onPressed: _saving ? null : _resetToDemo,
+                            icon: Icon(
+                              LucideIcons.rotateCcw,
+                              size: 14.5,
+                              color: tokens.inkSecondary,
+                            ),
+                            label: Text(
+                              'Demo Reset',
+                              style: app.fontStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: tokens.inkSecondary,
+                              ),
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 13,
+                              ),
+                              side: BorderSide(color: tokens.surfaceBorder),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: FilledButton.icon(
+                              onPressed: _saving ? null : () => _save(),
+                              icon: _saving
+                                  ? SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: tokens.accentInk,
+                                      ),
+                                    )
+                                  : const Icon(LucideIcons.check, size: 17),
+                              label: Text(
+                                _saving
+                                    ? 'Saving...'
+                                    : (hasChanges ? 'Save Avatar' : 'Done'),
+                                style: app.fontStyle(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: tokens.accentInk,
+                                ),
+                              ),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: tokens.accent,
+                                foregroundColor: tokens.accentInk,
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 13,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _lockTrailing(
+    AppController app,
+    AppThemeTokens tokens,
+    _CustomizerTab tab,
+  ) {
     final locked = _lockedTabs.contains(tab);
     return InkWell(
       onTap: () => _toggleTabLock(tab),
@@ -1287,7 +1615,8 @@ class _AvatarCustomizerScreenState extends State<AvatarCustomizerScreen> {
                             selected: selected,
                             preview: _draft.copyWith(gender: g),
                             onTap: () {
-                              final needsSuggestion = !_draft.hairStyle
+                              final needsSuggestion = !_draft
+                                  .hairStyle
                                   .suggestedGenders
                                   .contains(g);
                               _updateDraft(
@@ -1333,12 +1662,16 @@ class _AvatarCustomizerScreenState extends State<AvatarCustomizerScreen> {
                             onPressed: () {
                               final suggested = AvatarHairStyle.values
                                   .firstWhere(
-                                (h) =>
-                                    h.suggestedGenders.contains(_draft.gender) &&
-                                    !h.coversTopAndEars,
-                                orElse: () => _draft.hairStyle,
+                                    (h) =>
+                                        h.suggestedGenders.contains(
+                                          _draft.gender,
+                                        ) &&
+                                        !h.coversTopAndEars,
+                                    orElse: () => _draft.hairStyle,
+                                  );
+                              _updateDraft(
+                                _draft.copyWith(hairStyle: suggested),
                               );
-                              _updateDraft(_draft.copyWith(hairStyle: suggested));
                             },
                             child: Text(
                               'Apply Style',
@@ -1515,7 +1848,7 @@ class _AvatarCustomizerScreenState extends State<AvatarCustomizerScreen> {
                   ...AvatarConfig.hairPalette.skip(4).map((opt) {
                     final selected =
                         _draft.hairHighlightColor.toUpperCase() ==
-                            opt.hex.toUpperCase();
+                        opt.hex.toUpperCase();
                     return _ColorSwatchTile(
                       app: app,
                       hex: opt.hex,
@@ -1531,8 +1864,11 @@ class _AvatarCustomizerScreenState extends State<AvatarCustomizerScreen> {
                     currentHex: _draft.hairHighlightColor.isEmpty
                         ? _draft.hairColor
                         : _draft.hairHighlightColor,
-                    isCustomActive: _draft.hairHighlightColor.isNotEmpty &&
-                        !AvatarConfig.hairPalette.skip(4).any(
+                    isCustomActive:
+                        _draft.hairHighlightColor.isNotEmpty &&
+                        !AvatarConfig.hairPalette
+                            .skip(4)
+                            .any(
                               (o) =>
                                   o.hex.toUpperCase() ==
                                   _draft.hairHighlightColor.toUpperCase(),
@@ -1719,8 +2055,11 @@ class _AvatarCustomizerScreenState extends State<AvatarCustomizerScreen> {
                     currentHex: _draft.facialHairColor.isEmpty
                         ? _draft.hairColor
                         : _draft.facialHairColor,
-                    isCustomActive: _draft.facialHairColor.isNotEmpty &&
-                        !AvatarConfig.hairPalette.take(7).any(
+                    isCustomActive:
+                        _draft.facialHairColor.isNotEmpty &&
+                        !AvatarConfig.hairPalette
+                            .take(7)
+                            .any(
                               (o) =>
                                   o.hex.toUpperCase() ==
                                   _draft.facialHairColor.toUpperCase(),
@@ -1782,7 +2121,8 @@ class _AvatarCustomizerScreenState extends State<AvatarCustomizerScreen> {
                 children: [
                   ...AvatarConfig.shirtPalette.map((opt) {
                     final selected =
-                        _draft.shirtColor.toUpperCase() == opt.hex.toUpperCase();
+                        _draft.shirtColor.toUpperCase() ==
+                        opt.hex.toUpperCase();
                     return _ColorSwatchTile(
                       app: app,
                       hex: opt.hex,
@@ -1835,7 +2175,7 @@ class _AvatarCustomizerScreenState extends State<AvatarCustomizerScreen> {
                   ...AvatarConfig.eyewearPalette.map((opt) {
                     final selected =
                         _draft.shirtAccentColor.toUpperCase() ==
-                            opt.hex.toUpperCase();
+                        opt.hex.toUpperCase();
                     return _ColorSwatchTile(
                       app: app,
                       hex: opt.hex,
@@ -1851,20 +2191,20 @@ class _AvatarCustomizerScreenState extends State<AvatarCustomizerScreen> {
                     currentHex: _draft.shirtAccentColor.isEmpty
                         ? '#F8FAFC'
                         : _draft.shirtAccentColor,
-                    isCustomActive: _draft.shirtAccentColor.isNotEmpty &&
+                    isCustomActive:
+                        _draft.shirtAccentColor.isNotEmpty &&
                         !AvatarConfig.eyewearPalette.any(
-                              (o) =>
-                                  o.hex.toUpperCase() ==
-                                  _draft.shirtAccentColor.toUpperCase(),
-                            ),
+                          (o) =>
+                              o.hex.toUpperCase() ==
+                              _draft.shirtAccentColor.toUpperCase(),
+                        ),
                     onTap: () => _openCustomColorPicker(
                       title: 'Custom Trim Color',
                       currentHex: _draft.shirtAccentColor.isEmpty
                           ? '#F8FAFC'
                           : _draft.shirtAccentColor,
-                      onSelected: (hex) => _updateDraft(
-                        _draft.copyWith(shirtAccentColor: hex),
-                      ),
+                      onSelected: (hex) =>
+                          _updateDraft(_draft.copyWith(shirtAccentColor: hex)),
                     ),
                   ),
                 ],
@@ -1903,7 +2243,8 @@ class _AvatarCustomizerScreenState extends State<AvatarCustomizerScreen> {
                   runSpacing: 12,
                   children: [
                     ...AvatarConfig.eyewearPalette.map((opt) {
-                      final selected = _draft.eyewearColor.toUpperCase() ==
+                      final selected =
+                          _draft.eyewearColor.toUpperCase() ==
                           opt.hex.toUpperCase();
                       return _ColorSwatchTile(
                         app: app,
@@ -1992,8 +2333,11 @@ class _AvatarCustomizerScreenState extends State<AvatarCustomizerScreen> {
                       currentHex: _draft.headwearColor.isEmpty
                           ? _draft.shirtColor
                           : _draft.headwearColor,
-                      isCustomActive: _draft.headwearColor.isNotEmpty &&
-                          !AvatarConfig.shirtPalette.take(8).any(
+                      isCustomActive:
+                          _draft.headwearColor.isNotEmpty &&
+                          !AvatarConfig.shirtPalette
+                              .take(8)
+                              .any(
                                 (o) =>
                                     o.hex.toUpperCase() ==
                                     _draft.headwearColor.toUpperCase(),
@@ -2003,9 +2347,8 @@ class _AvatarCustomizerScreenState extends State<AvatarCustomizerScreen> {
                         currentHex: _draft.headwearColor.isEmpty
                             ? _draft.shirtColor
                             : _draft.headwearColor,
-                        onSelected: (hex) => _updateDraft(
-                          _draft.copyWith(headwearColor: hex),
-                        ),
+                        onSelected: (hex) =>
+                            _updateDraft(_draft.copyWith(headwearColor: hex)),
                       ),
                     ),
                   ],
@@ -2091,9 +2434,8 @@ class _AvatarCustomizerScreenState extends State<AvatarCustomizerScreen> {
                 title: 'Pattern / Gradient Secondary Color',
                 trailing: _draft.bgSecondaryColor.isNotEmpty
                     ? TextButton(
-                        onPressed: () => _updateDraft(
-                          _draft.copyWith(bgSecondaryColor: ''),
-                        ),
+                        onPressed: () =>
+                            _updateDraft(_draft.copyWith(bgSecondaryColor: '')),
                         child: Text(
                           'Auto Tint',
                           style: app.fontStyle(
@@ -2111,7 +2453,7 @@ class _AvatarCustomizerScreenState extends State<AvatarCustomizerScreen> {
                     ...AvatarConfig.bgPalette.map((opt) {
                       final selected =
                           _draft.bgSecondaryColor.toUpperCase() ==
-                              opt.hex.toUpperCase();
+                          opt.hex.toUpperCase();
                       return _ColorSwatchTile(
                         app: app,
                         hex: opt.hex,
@@ -2127,12 +2469,13 @@ class _AvatarCustomizerScreenState extends State<AvatarCustomizerScreen> {
                       currentHex: _draft.bgSecondaryColor.isEmpty
                           ? _draft.bgColor
                           : _draft.bgSecondaryColor,
-                      isCustomActive: _draft.bgSecondaryColor.isNotEmpty &&
+                      isCustomActive:
+                          _draft.bgSecondaryColor.isNotEmpty &&
                           !AvatarConfig.bgPalette.any(
-                                (o) =>
-                                    o.hex.toUpperCase() ==
-                                    _draft.bgSecondaryColor.toUpperCase(),
-                              ),
+                            (o) =>
+                                o.hex.toUpperCase() ==
+                                _draft.bgSecondaryColor.toUpperCase(),
+                          ),
                       onTap: () => _openCustomColorPicker(
                         title: 'Custom Secondary Backdrop',
                         currentHex: _draft.bgSecondaryColor.isEmpty
@@ -2170,7 +2513,7 @@ class _StageMiniPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = app.tokens;
+    final tokens = _AvatarEditorTokens.of(context, app.tokens);
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(9999),
@@ -2274,7 +2617,7 @@ class _VisualOptionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = app.tokens;
+    final tokens = _AvatarEditorTokens.of(context, app.tokens);
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
@@ -2333,7 +2676,7 @@ class _SectionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = app.tokens;
+    final tokens = _AvatarEditorTokens.of(context, app.tokens);
     return Container(
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
@@ -2391,7 +2734,7 @@ class _ColorSwatchTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = app.tokens;
+    final tokens = _AvatarEditorTokens.of(context, app.tokens);
     final color = parseAvatarHex(hex, tokens.accent);
     final isLight = color.computeLuminance() > 0.6;
 
@@ -2465,7 +2808,7 @@ class _CustomColorTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = app.tokens;
+    final tokens = _AvatarEditorTokens.of(context, app.tokens);
     final currentColor = parseAvatarHex(currentHex, tokens.accent);
     return GestureDetector(
       onTap: onTap,

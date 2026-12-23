@@ -2,4 +2,6 @@
 <resources>
     <string name="samay_widget_name">Samay Summary</string>
     <string name="samay_widget_description">Track upcoming deadlines and live CUE attendance eligibility right on your home screen.</string>
+    <string name="samay_timetable_widget_name">Samay Timetable</string>
+    <string name="samay_timetable_widget_description">Track your live class period, active breaks, and upcoming daily timetable right on your home screen.</string>
 </resources>

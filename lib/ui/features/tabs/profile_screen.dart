@@ -624,7 +624,7 @@ class ProfileScreen extends StatelessWidget {
                         ],
                       ),
                       const Divider(height: 22),
-                      // Home-Screen Widget row
+                      // Home-Screen Widgets rows
                       if (!kIsWeb) ...[
                         Row(
                           children: [
@@ -633,7 +633,7 @@ class ProfileScreen extends StatelessWidget {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    'Home-Screen Widget',
+                                    'Summary Widget',
                                     style: app.fontStyle(
                                       fontSize: 13.5,
                                       fontWeight: FontWeight.w600,
@@ -654,6 +654,42 @@ class ProfileScreen extends StatelessWidget {
                             OutlinedButton.icon(
                               onPressed: app.pinHomeScreenWidget,
                               icon: const Icon(LucideIcons.layoutGrid, size: 14),
+                              label: const Text('Add Widget'),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Timetable Widget',
+                                    style: app.fontStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: tokens.inkPrimary,
+                                    ),
+                                  ),
+                                  Text(
+                                    'Live period, breaks & upcoming classes',
+                                    style: app.fontStyle(
+                                      fontSize: 12,
+                                      color: tokens.inkMuted,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            OutlinedButton.icon(
+                              onPressed: app.pinTimetableHomeScreenWidget,
+                              icon: const Icon(
+                                LucideIcons.calendarClock,
+                                size: 14,
+                              ),
                               label: const Text('Add Widget'),
                             ),
                           ],

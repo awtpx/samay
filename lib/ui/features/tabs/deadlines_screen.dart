@@ -863,7 +863,9 @@ class _MinimalDeadlineRow extends StatelessWidget {
                     child: Icon(
                       LucideIcons.check,
                       size: 16,
-                      color: deadline.completed ? Colors.white : tokens.accentInk,
+                      color: deadline.completed
+                          ? getContrastingTextColor(tokens.completedStatus.text)
+                          : tokens.accentInk,
                     ),
                   ),
                 ),
@@ -1174,7 +1176,9 @@ class _DeadlineDetailSheet extends StatelessWidget {
                             ? tokens.completedStatus.text
                             : tokens.accent,
                         foregroundColor: deadline.completed
-                            ? Colors.white
+                            ? getContrastingTextColor(
+                                tokens.completedStatus.text,
+                              )
                             : tokens.accentInk,
                         minimumSize: const Size(0, 50),
                         padding: const EdgeInsets.symmetric(

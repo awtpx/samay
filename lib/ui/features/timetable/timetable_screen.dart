@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -158,6 +159,16 @@ class _TimetableScreenState extends State<TimetableScreen> {
                           ],
                         ),
                       ),
+                      if (!kIsWeb)
+                        IconButton(
+                          tooltip: 'Add Timetable Widget',
+                          onPressed: app.pinTimetableHomeScreenWidget,
+                          icon: Icon(
+                            LucideIcons.layoutGrid,
+                            size: 18,
+                            color: tokens.inkPrimary,
+                          ),
+                        ),
                       if (meta.sourceImageUrl != null &&
                           meta.sourceImageUrl!.isNotEmpty)
                         IconButton(

@@ -48,6 +48,52 @@ class AuthVaultRecord {
   };
 }
 
+class PendingAvatarRecord {
+  const PendingAvatarRecord({
+    required this.avatarConfig,
+    this.userId = '',
+    this.email = '',
+    required this.savedAt,
+  });
+
+  final AvatarConfig avatarConfig;
+  final String userId;
+  final String email;
+  final int savedAt;
+
+  bool matches({String? userId, String? email}) {
+    final targetId = (userId ?? '').trim();
+    final targetEmail = (email ?? '').trim().toLowerCase();
+    final savedId = this.userId.trim();
+    final savedEmail = this.email.trim().toLowerCase();
+
+    if (savedId.isNotEmpty && targetId.isNotEmpty && savedId == targetId) {
+      return true;
+    }
+    if (savedEmail.isNotEmpty &&
+        targetEmail.isNotEmpty &&
+        savedEmail == targetEmail) {
+      return true;
+    }
+    return false;
+  }
+
+  factory PendingAvatarRecord.fromJson(Map<String, dynamic> json) =>
+      PendingAvatarRecord(
+        avatarConfig: AvatarConfig.fromJson(json['avatarConfig']),
+        userId: json['userId']?.toString() ?? '',
+        email: (json['email']?.toString() ?? '').trim().toLowerCase(),
+        savedAt: (json['savedAt'] as num?)?.toInt() ?? 0,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'avatarConfig': avatarConfig.toJson(),
+    if (userId.trim().isNotEmpty) 'userId': userId.trim(),
+    if (email.trim().isNotEmpty) 'email': email.trim().toLowerCase(),
+    'savedAt': savedAt,
+  };
+}
+
 class PendingDeadlineCompletion {
   const PendingDeadlineCompletion({
     required this.deadlineId,
@@ -158,13 +204,10 @@ class CachedAppSnapshot {
           .whereType<Map<dynamic, dynamic>>()
           .map((e) => RoomMember.fromJson(Map<String, dynamic>.from(e)))
           .toList(),
-      dmConversations:
-          (json['dmConversations'] as List<dynamic>? ?? const [])
-              .whereType<Map<dynamic, dynamic>>()
-              .map(
-                (e) => DmConversation.fromJson(Map<String, dynamic>.from(e)),
-              )
-              .toList(),
+      dmConversations: (json['dmConversations'] as List<dynamic>? ?? const [])
+          .whereType<Map<dynamic, dynamic>>()
+          .map((e) => DmConversation.fromJson(Map<String, dynamic>.from(e)))
+          .toList(),
       timetableMeta: json['timetableMeta'] is Map<dynamic, dynamic>
           ? RoomTimetableMeta.fromJson(
               Map<String, dynamic>.from(
@@ -176,7 +219,9 @@ class CachedAppSnapshot {
           .whereType<Map<dynamic, dynamic>>()
           .map((e) => TimetableSlot.fromJson(Map<String, dynamic>.from(e)))
           .toList(),
-      timetableMetaByRoom: _parseTimetableMetaByRoom(json['timetableMetaByRoom']),
+      timetableMetaByRoom: _parseTimetableMetaByRoom(
+        json['timetableMetaByRoom'],
+      ),
       timetableSlotsByRoom: _parseTimetableSlotsByRoom(
         json['timetableSlotsByRoom'],
       ),
@@ -260,13 +305,15 @@ class CacheService {
   static const String _uiCachePrefix = 'academics-hub:ui-cache:v1:';
   static const String _lastUserIdKey = 'academics-hub:last-active-user-id:v1';
   static const String _authVaultKey = 'academics-hub:auth-vault:v1';
-  static const String _dismissedPatchKey = 'academics-hub:dismissed-patch-id:v1';
+  static const String _dismissedPatchKey =
+      'academics-hub:dismissed-patch-id:v1';
   static const String _reliabilitySnoozeKey =
       'academics-hub:reliability-snooze-until:v1';
   static const String _dismissedPopupsPrefix =
       'academics-hub:dismissed-popups:v1:';
   static const String _pendingCompletionsPrefix =
       'academics-hub:pending-completions:v1:';
+  static const String _pendingAvatarKey = 'academics-hub:pending-avatar-v1';
   static const String _encryptedPrefix = 'enc:';
 
   Future<SharedPreferences> get _prefs => SharedPreferences.getInstance();
@@ -501,10 +548,65 @@ class CacheService {
     final map = {for (final p in pending) p.deadlineId: p.completed};
     return items
         .map(
-          (d) => map.containsKey(d.id)
-              ? d.copyWith(completed: map[d.id]!)
-              : d,
+          (d) => map.containsKey(d.id) ? d.copyWith(completed: map[d.id]!) : d,
         )
         .toList();
+  }
+
+  Future<void> writePendingAvatar({
+    required AvatarConfig config,
+    String? userId,
+    String? email,
+  }) async {
+    final cleanId = (userId ?? '').trim();
+    final cleanEmail = (email ?? '').trim().toLowerCase();
+    if (cleanId.isEmpty && cleanEmail.isEmpty) return;
+    final record = PendingAvatarRecord(
+      avatarConfig: config,
+      userId: cleanId,
+      email: cleanEmail,
+      savedAt: DateTime.now().millisecondsSinceEpoch,
+    );
+    final prefs = await _prefs;
+    await prefs.setString(_pendingAvatarKey, jsonEncode(record.toJson()));
+  }
+
+  Future<PendingAvatarRecord?> readPendingAvatar() async {
+    try {
+      final prefs = await _prefs;
+      final raw = prefs.getString(_pendingAvatarKey);
+      if (raw == null || raw.isEmpty) return null;
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map<String, dynamic>) return null;
+      return PendingAvatarRecord.fromJson(decoded);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> clearPendingAvatar() async {
+    final prefs = await _prefs;
+    await prefs.remove(_pendingAvatarKey);
+  }
+
+  /// Flushes a stored pending avatar matching [userId] or [email] via
+  /// [saveRemote], clearing the pending key ONLY after [saveRemote] succeeds.
+  Future<({AvatarConfig? avatar, bool synced})> flushPendingAvatar({
+    required String userId,
+    String? email,
+    required Future<void> Function(AvatarConfig config) saveRemote,
+  }) async {
+    final pending = await readPendingAvatar();
+    if (pending == null || !pending.matches(userId: userId, email: email)) {
+      return (avatar: null, synced: false);
+    }
+    try {
+      await saveRemote(pending.avatarConfig);
+      await clearPendingAvatar();
+      return (avatar: pending.avatarConfig, synced: true);
+    } catch (_) {
+      // Keep the pending record intact so the next login/refresh retries.
+      return (avatar: pending.avatarConfig, synced: false);
+    }
   }
 }

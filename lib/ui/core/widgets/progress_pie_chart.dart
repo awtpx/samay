@@ -38,7 +38,9 @@ class ProgressPieChart extends StatelessWidget {
         ? tokens.accentText
         : tokens.completedStatus.text;
     final urgentColor = tokens.urgentStatus.text;
-    const trackColor = Color(0x0F404040);
+    final trackColor = tokens.isDark
+        ? const Color(0x1AFFFFFF)
+        : const Color(0x0F404040);
 
     // 7-bar activity distribution (inspired by reference condition & balance strip)
     final weekdayBars = <double>[

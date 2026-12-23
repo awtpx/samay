@@ -1,6 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../state/app_controller.dart';
 
 class AtomBackground extends StatefulWidget {
   const AtomBackground({super.key});
@@ -41,10 +44,19 @@ class _AtomBackgroundState extends State<AtomBackground>
 
   @override
   Widget build(BuildContext context) {
-    final ringColor = const Color(0x0B141414);
-    final axisColor = const Color(0x07141414);
-    final orbColor = const Color(0x06141414);
-    final dotColor = const Color(0xFF141414).withValues(alpha: 0.14);
+    final isDark = context.select<AppController, bool>((c) => c.tokens.isDark);
+    final ringColor = isDark
+        ? const Color(0x14FFFFFF)
+        : const Color(0x0B141414);
+    final axisColor = isDark
+        ? const Color(0x0BFFFFFF)
+        : const Color(0x07141414);
+    final orbColor = isDark
+        ? const Color(0x09FFFFFF)
+        : const Color(0x06141414);
+    final dotColor = isDark
+        ? const Color(0xFFFFFFFF).withValues(alpha: 0.22)
+        : const Color(0xFF141414).withValues(alpha: 0.14);
 
     return IgnorePointer(
       child: Stack(

@@ -6,9 +6,37 @@ import 'package:provider/provider.dart';
 import '../../../data/services/supabase_client_service.dart';
 import '../../../domain/models/academic_models.dart';
 import '../../core/state/app_controller.dart';
-import '../../core/widgets/auth_video_background.dart';
 import '../../core/widgets/motion_primitives.dart';
 import '../../core/widgets/network_status_dot.dart';
+import '../profile/avatar_customizer_screen.dart';
+import 'samay_auth_theme.dart';
+
+/// Pure validation helper for `/register` Step 2 student details.
+/// Returns `null` when all fields are valid, or a user-facing error message.
+String? validateRegistrationDetails({
+  required String fullName,
+  required String rollNumber,
+  required String email,
+  required String password,
+}) {
+  if (fullName.trim().isEmpty ||
+      rollNumber.trim().isEmpty ||
+      email.trim().isEmpty) {
+    return 'Fill in your name, roll number, and email.';
+  }
+  final cleanEmail = email.trim();
+  if (!cleanEmail.contains('@') ||
+      !cleanEmail.contains('.') ||
+      cleanEmail.startsWith('@') ||
+      cleanEmail.endsWith('.') ||
+      cleanEmail.contains(' ')) {
+    return 'Enter a valid university email address.';
+  }
+  if (password.length < 6) {
+    return 'Use a password of at least 6 characters.';
+  }
+  return null;
+}
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -24,10 +52,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _emailCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
 
+  int _step = 1; // 1 = Room Code, 2 = Student Details, 3 = Customize Avatar
   ClassRoom? _verifiedRoom;
+  AvatarConfig? _starterAvatar;
+  AvatarConfig? _avatarDraft;
+
   bool _verifying = false;
   bool _submitting = false;
   bool _obscurePassword = true;
+  bool _roomCodeInvalid = false;
   String? _errorText;
   String? _successText;
 
@@ -41,14 +74,30 @@ class _RegisterScreenState extends State<RegisterScreen> {
     super.dispose();
   }
 
+  void _ensureStarterAvatar() {
+    if (_starterAvatar != null && _avatarDraft != null) return;
+    final seedEmail = _emailCtrl.text.trim().toLowerCase();
+    final seedRoll = _rollCtrl.text.trim().toUpperCase();
+    final seed = seedEmail.isNotEmpty
+        ? seedEmail
+        : (seedRoll.isNotEmpty ? seedRoll : 'samay-new-student');
+    final starter = AvatarConfig.demoForSeed(seed);
+    _starterAvatar = starter;
+    _avatarDraft = starter;
+  }
+
   Future<void> _verifyCode(AppController app) async {
     final code = _roomCodeCtrl.text.trim().toUpperCase();
     if (code.isEmpty) {
-      setState(() => _errorText = 'Enter your class Secret Room Code.');
+      setState(() {
+        _roomCodeInvalid = true;
+        _errorText = 'Enter your class Secret Room Code.';
+      });
       return;
     }
     setState(() {
       _verifying = true;
+      _roomCodeInvalid = false;
       _errorText = null;
     });
     try {
@@ -57,6 +106,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       setState(() {
         _verifying = false;
         _verifiedRoom = room;
+        _roomCodeInvalid = room == null;
         if (room == null) {
           _errorText = 'Invalid room code. Ask your Admin or CR.';
         }
@@ -68,6 +118,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       }
       setState(() {
         _verifying = false;
+        _roomCodeInvalid = true;
         _errorText = extractErrorInfo(
           e,
           fallbackMessage: 'Could not verify room code. Please try again.',
@@ -76,38 +127,122 @@ class _RegisterScreenState extends State<RegisterScreen> {
     }
   }
 
-  Future<void> _submitRegister(AppController app) async {
+  void _advanceToStep2() {
+    if (_verifiedRoom == null) {
+      setState(() {
+        _roomCodeInvalid = true;
+        _errorText = 'Verify your class room code first.';
+      });
+      return;
+    }
+    setState(() {
+      _errorText = null;
+      _step = 2;
+    });
+  }
+
+  void _advanceToStep3() {
+    final validationErr = validateRegistrationDetails(
+      fullName: _nameCtrl.text,
+      rollNumber: _rollCtrl.text,
+      email: _emailCtrl.text,
+      password: _passwordCtrl.text,
+    );
+    if (validationErr != null) {
+      setState(() => _errorText = validationErr);
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _errorText = null;
+      _ensureStarterAvatar();
+      _step = 3;
+    });
+  }
+
+  void _handleBack() {
+    if (_submitting) return;
+    if (_step == 3 && _successText == null) {
+      setState(() {
+        _errorText = null;
+        _step = 2;
+      });
+      return;
+    }
+    if (_step == 2) {
+      setState(() {
+        _errorText = null;
+        _step = 1;
+      });
+      return;
+    }
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      context.go('/login');
+    }
+  }
+
+  Future<void> _submitRegister(
+    AppController app, {
+    required AvatarConfig chosenAvatar,
+  }) async {
     final room = _verifiedRoom;
-    if (room == null) return;
+    if (room == null) {
+      setState(() {
+        _step = 1;
+        _roomCodeInvalid = true;
+        _errorText = 'Verify your class room code first.';
+      });
+      return;
+    }
+
+    final validationErr = validateRegistrationDetails(
+      fullName: _nameCtrl.text,
+      rollNumber: _rollCtrl.text,
+      email: _emailCtrl.text,
+      password: _passwordCtrl.text,
+    );
+    if (validationErr != null) {
+      setState(() {
+        _step = 2;
+        _errorText = validationErr;
+      });
+      return;
+    }
+
     final name = _nameCtrl.text.trim().toUpperCase();
     final roll = _rollCtrl.text.trim().toUpperCase();
     final email = _emailCtrl.text.trim().toLowerCase();
     final pass = _passwordCtrl.text;
 
-    if (name.isEmpty || roll.isEmpty || email.isEmpty || pass.length < 6) {
-      setState(
-        () => _errorText =
-            'Fill all fields and use a password of at least 6 characters.',
-      );
-      return;
-    }
-
     setState(() {
       _submitting = true;
       _errorText = null;
     });
+
     final res = await app.signUpWithEmail(
       email: email,
       password: pass,
       fullName: name,
       rollNumber: roll,
       roomCode: room.secretCode,
+      initialAvatar: chosenAvatar,
     );
     if (!mounted) return;
     setState(() {
       _submitting = false;
       if (res.error != null) {
         _errorText = res.error;
+        final lower = res.error!.toLowerCase();
+        if (lower.contains('room code') || lower.contains('invalid room')) {
+          _roomCodeInvalid = true;
+          _step = 1;
+        } else {
+          // Keep user's edited avatar in memory and send them back to Step 2
+          // so email/credential errors are immediately actionable.
+          _step = 2;
+        }
       } else if (res.needsEmailConfirm) {
         _successText = 'Account created! Confirm your email and sign in.';
       }
@@ -117,432 +252,513 @@ class _RegisterScreenState extends State<RegisterScreen> {
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppController>();
-    final tokens = app.tokens;
+    final isVerified = _verifiedRoom != null;
 
-    return Scaffold(
-      backgroundColor: tokens.canvas,
-      body: Stack(
-        children: [
-          const AuthVideoBackground(),
-          SafeArea(
-            child: Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(18, 16, 18, 20),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 400),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          InkWell(
-                            onTap: () => context.canPop()
-                                ? context.pop()
-                                : context.go('/login'),
-                            borderRadius: BorderRadius.circular(9999),
-                            child: Container(
-                              width: 40,
-                              height: 40,
-                              decoration: BoxDecoration(
-                                color: tokens.surface,
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: tokens.surfaceBorder,
-                                ),
-                              ),
-                              alignment: Alignment.center,
-                              child: Icon(
-                                LucideIcons.arrowLeft,
-                                size: 18,
-                                color: tokens.inkPrimary,
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            child: Center(
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 5,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: tokens.surface.withValues(alpha: 0.9),
-                                  borderRadius: BorderRadius.circular(9999),
-                                  border: Border.all(
-                                    color: tokens.surfaceBorder,
-                                  ),
-                                ),
-                                child: Text(
-                                  _verifiedRoom == null
-                                      ? 'STEP 1 OF 2'
-                                      : 'STEP 2 OF 2',
-                                  style: app.fontStyle(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: tokens.inkPrimary,
-                                    letterSpacing: 1.4,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(
-                            width: 40,
-                            child: Align(
-                              alignment: Alignment.centerRight,
-                              child: NetworkStatusDot(size: 9),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-                      // 2-step progress indicator from Image 3
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Container(
-                              height: 3,
-                              decoration: BoxDecoration(
-                                color: tokens.inkPrimary,
-                                borderRadius: BorderRadius.circular(9999),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Container(
-                              height: 3,
-                              decoration: BoxDecoration(
-                                color: _verifiedRoom != null
-                                    ? tokens.inkPrimary
-                                    : tokens.surfaceBorder,
-                                borderRadius: BorderRadius.circular(9999),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 18),
-                      Text(
-                        'Join your class room',
-                        style: app.fontStyle(
-                          fontSize: 28,
-                          fontWeight: FontWeight.w700,
-                          color: tokens.inkPrimary,
-                          letterSpacing: -0.45,
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      if (_errorText != null) ...[
-                        Container(
-                          padding: const EdgeInsets.all(11),
-                          decoration: BoxDecoration(
-                            color: tokens.urgentStatus.bg,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
-                              color: tokens.urgentStatus.border,
-                            ),
-                          ),
-                          child: Text(
-                            _errorText!,
-                            style: app.fontStyle(
-                              fontSize: 12.5,
-                              color: tokens.urgentStatus.text,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                      ],
-                      if (_successText != null) ...[
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: tokens.completedStatus.bg,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
-                              color: tokens.completedStatus.border,
-                            ),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                _successText!,
-                                style: app.fontStyle(
-                                  fontSize: 13,
-                                  color: tokens.completedStatus.text,
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              TextButton(
-                                onPressed: () => context.go('/login'),
-                                child: const Text('Go to Sign In →'),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                      ],
-                      // Step 1: Room Code
-                      Container(
-                        padding: const EdgeInsets.all(18),
-                        decoration: BoxDecoration(
-                          color: tokens.surface,
-                          borderRadius: BorderRadius.circular(24),
-                          border: Border.all(color: tokens.surfaceBorder),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(
-                              '1. Room Code',
-                              style: app.fontStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
-                                color: tokens.inkPrimary,
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: TextField(
-                                    controller: _roomCodeCtrl,
-                                    textCapitalization:
-                                        TextCapitalization.characters,
-                                    decoration: InputDecoration(
-                                      labelText: 'RoomCode',
-                                      hintText: 'RoomCode',
-                                      prefixIcon: Icon(
-                                        LucideIcons.keyRound,
-                                        size: 16,
-                                        color: tokens.inkMuted,
-                                      ),
-                                      filled: true,
-                                      fillColor: tokens.inputFill,
-                                      border: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(16),
-                                        borderSide: BorderSide(
-                                          color: tokens.surfaceBorder,
-                                        ),
-                                      ),
-                                      enabledBorder: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(16),
-                                        borderSide: BorderSide(
-                                          color: tokens.surfaceBorder,
-                                        ),
-                                      ),
-                                      focusedBorder: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(16),
-                                        borderSide: BorderSide(
-                                          color: tokens.inkPrimary,
-                                          width: 1.2,
-                                        ),
-                                      ),
-                                      contentPadding:
-                                          const EdgeInsets.symmetric(
-                                            horizontal: 14,
-                                            vertical: 14,
-                                          ),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                FilledButton(
-                                  style: FilledButton.styleFrom(
-                                    backgroundColor: tokens.accent,
-                                    foregroundColor: tokens.accentInk,
-                                    minimumSize: const Size(98, 54),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 22,
-                                      vertical: 16,
-                                    ),
-                                  ),
-                                  onPressed: _verifying
-                                      ? null
-                                      : () => _verifyCode(app),
-                                  child: Text(
-                                    _verifying ? '...' : 'Verify',
-                                  ),
-                                ),
-                              ],
-                            ),
-                            if (_verifiedRoom != null) ...[
-                              const SizedBox(height: 10),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 8,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: tokens.completedStatus.bg,
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(
-                                    color: tokens.completedStatus.border,
-                                  ),
-                                ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      [
-                                        _verifiedRoom!.roomName,
-                                        if (_verifiedRoom!.semesterBadge.isNotEmpty)
-                                          _verifiedRoom!.semesterBadge,
-                                      ].join(' • '),
-                                      style: app.fontStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
-                                        color: tokens.completedStatus.text,
-                                      ),
-                                    ),
-                                    if (_verifiedRoom!.institutionLine.isNotEmpty)
-                                      Text(
-                                        _verifiedRoom!.institutionLine,
-                                        style: app.fontStyle(
-                                          fontSize: 11,
-                                          color: tokens.completedStatus.text,
-                                        ),
-                                      ),
-                                    if (_verifiedRoom!.classTeacher.isNotEmpty)
-                                      Text(
-                                        'Class Teacher: ${_verifiedRoom!.classTeacher}',
-                                        style: app.fontStyle(
-                                          fontSize: 11,
-                                          color: tokens.completedStatus.text,
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      // Step 2: Student Details
-                      IgnorePointer(
-                        ignoring: _verifiedRoom == null,
-                        child: AnimatedOpacity(
-                          duration: const Duration(milliseconds: 280),
-                          curve: samayMotionCurve,
-                          opacity: _verifiedRoom == null ? 0.5 : 1.0,
-                          child: Container(
-                            padding: const EdgeInsets.all(18),
-                            decoration: BoxDecoration(
-                              color: tokens.surface,
-                              borderRadius: BorderRadius.circular(24),
-                              border: Border.all(color: tokens.surfaceBorder),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Text(
-                                  '2. Student Details',
-                                  style: app.fontStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w700,
-                                    color: tokens.inkPrimary,
-                                  ),
-                                ),
-                                const SizedBox(height: 12),
-                                TextField(
-                                  controller: _nameCtrl,
-                                  textCapitalization:
-                                      TextCapitalization.characters,
-                                  decoration: _deco(app, 'Full Name'),
-                                ),
-                                const SizedBox(height: 10),
-                                TextField(
-                                  controller: _rollCtrl,
-                                  textCapitalization:
-                                      TextCapitalization.characters,
-                                  decoration: _deco(app, 'Roll Number'),
-                                ),
-                                const SizedBox(height: 10),
-                                TextField(
-                                  controller: _emailCtrl,
-                                  keyboardType: TextInputType.emailAddress,
-                                  decoration: _deco(app, 'University Email'),
-                                ),
-                                const SizedBox(height: 10),
-                                TextField(
-                                  controller: _passwordCtrl,
-                                  obscureText: _obscurePassword,
-                                  decoration: _deco(app, 'Password (min 6)').copyWith(
-                                    suffixIcon: IconButton(
-                                      onPressed: () => setState(
-                                        () => _obscurePassword =
-                                            !_obscurePassword,
-                                      ),
-                                      icon: Icon(
-                                        _obscurePassword
-                                            ? LucideIcons.eye
-                                            : LucideIcons.eyeOff,
-                                        size: 16,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 20),
-                                FilledButton(
-                                  style: FilledButton.styleFrom(
-                                    backgroundColor: tokens.accent,
-                                    foregroundColor: tokens.accentInk,
-                                    minimumSize: const Size.fromHeight(62),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 28,
-                                      vertical: 22,
-                                    ),
-                                    shape: const StadiumBorder(),
-                                  ),
-                                  onPressed: _submitting
-                                      ? null
-                                      : () => _submitRegister(app),
-                                  child: Text(
-                                    _submitting
-                                        ? 'Creating Account...'
-                                        : 'Create Account',
-                                    style: app.fontStyle(
-                                      fontSize: 15.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: tokens.accentInk,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
+    return PopScope(
+      canPop: _step == 1 && !_submitting,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _handleBack();
+      },
+      child: SamayAuthScaffold(
+        beamHeight: SamayAuthTokens.registerBeamHeight,
+        compactBeam: true,
+        sheetTopPadding: 22,
+        topBar: Row(
+          children: [
+            SamayAuthCircleIconButton(
+              icon: LucideIcons.arrowLeft,
+              semanticLabel: _step == 1 ? 'Back to Sign In' : 'Back',
+              onTap: _handleBack,
+            ),
+            Expanded(
+              child: Center(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xB30A0B0F),
+                    borderRadius: BorderRadius.circular(
+                      SamayAuthTokens.pillRadius,
+                    ),
+                    border: Border.all(color: SamayAuthTokens.inputBorder),
+                  ),
+                  child: Text(
+                    'STEP $_step OF 3',
+                    style: SamayAuthTokens.monoSm(
+                      color: _step == 3 || isVerified
+                          ? SamayAuthTokens.verified
+                          : SamayAuthTokens.inkText,
+                    ).copyWith(fontSize: 10.5, letterSpacing: 1.2),
                   ),
                 ),
               ),
             ),
+            const SizedBox(
+              width: 38,
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: NetworkStatusDot(size: 8),
+              ),
+            ),
+          ],
+        ),
+        body: MotionReveal(
+          key: ValueKey('register_step_$_step'),
+          duration: const Duration(milliseconds: 220),
+          offsetY: 8,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // 3-segment OLED progress bar.
+              Row(
+                children: [
+                  for (var seg = 1; seg <= 3; seg++) ...[
+                    Expanded(
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 220),
+                        curve: Curves.easeOut,
+                        height: 3,
+                        decoration: BoxDecoration(
+                          color: _step >= seg
+                              ? SamayAuthTokens.inkPrimary
+                              : SamayAuthTokens.inputBorder,
+                          borderRadius: BorderRadius.circular(
+                            SamayAuthTokens.pillRadius,
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (seg < 3) const SizedBox(width: 8),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 18),
+              Text(
+                _step == 3 ? 'Customize your avatar' : 'Create your account',
+                style: SamayAuthTokens.headlineMd(),
+              ),
+              const SizedBox(height: 4),
+              Text(switch (_step) {
+                1 => 'Verify your class room code to get started.',
+                2 => 'Enter your student details to finish setup.',
+                _ => 'Personalize how you appear in chat and your room.',
+              }, style: SamayAuthTokens.bodySm()),
+              const SizedBox(height: 18),
+              if (_errorText != null) ...[
+                SamayAuthBanner(text: _errorText!),
+                const SizedBox(height: 14),
+              ],
+              if (_successText != null) ...[
+                SamayAuthBanner(
+                  text: _successText!,
+                  isSuccess: true,
+                  trailing: TextButton(
+                    onPressed: () => context.go('/login'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: SamayAuthTokens.verified,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 4,
+                      ),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: Text(
+                      'Go to Sign In →',
+                      style: SamayAuthTokens.labelMd(
+                        color: SamayAuthTokens.verified,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+              ],
+              if (_step == 1)
+                _buildStep1(app, isVerified)
+              else if (_step == 2)
+                _buildStep2()
+              else if (_successText == null)
+                _buildStep3(app),
+            ],
           ),
-        ],
+        ),
+        footer: _step == 3
+            ? const SizedBox.shrink()
+            : Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 4,
+                children: [
+                  Text(
+                    'Already have an account?',
+                    style: SamayAuthTokens.bodySm(),
+                  ),
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () =>
+                        context.canPop() ? context.pop() : context.go('/login'),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 4,
+                        horizontal: 2,
+                      ),
+                      child: Text(
+                        'Sign in',
+                        style: SamayAuthTokens.labelMd(
+                          color: SamayAuthTokens.inkPrimary,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
       ),
     );
   }
 
-  InputDecoration _deco(AppController app, String label) {
-    final tokens = app.tokens;
-    return InputDecoration(
-      labelText: label,
-      filled: true,
-      fillColor: tokens.inputFill,
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide(color: tokens.surfaceBorder),
+  Widget _buildStep1(AppController app, bool isVerified) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Expanded(
+              child: SamayAuthTextField(
+                label: 'Room Code',
+                controller: _roomCodeCtrl,
+                hintText: 'Enter room code',
+                prefixIcon: LucideIcons.keyRound,
+                mono: true,
+                hasError: _roomCodeInvalid,
+                isVerified: isVerified,
+                enabled: !_verifying && !_submitting,
+                textCapitalization: TextCapitalization.characters,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => _verifyCode(app),
+                onChanged: (val) {
+                  final normalized = val.trim().toUpperCase();
+                  if (_roomCodeInvalid ||
+                      (_verifiedRoom != null &&
+                          normalized !=
+                              _verifiedRoom!.secretCode.toUpperCase())) {
+                    setState(() {
+                      _roomCodeInvalid = false;
+                      if (_verifiedRoom != null &&
+                          normalized !=
+                              _verifiedRoom!.secretCode.toUpperCase()) {
+                        _verifiedRoom = null;
+                      }
+                    });
+                  }
+                },
+                suffix: isVerified
+                    ? const Padding(
+                        padding: EdgeInsets.only(right: 12),
+                        child: Icon(
+                          LucideIcons.circleCheck,
+                          size: 16,
+                          color: SamayAuthTokens.verified,
+                        ),
+                      )
+                    : null,
+              ),
+            ),
+            const SizedBox(width: 8),
+            SizedBox(
+              height: 48,
+              child: MotionPressable(
+                enabled: !_verifying && !_submitting,
+                pressedScale: 0.96,
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: isVerified
+                        ? SamayAuthTokens.surfaceContainer
+                        : SamayAuthTokens.primary,
+                    foregroundColor: isVerified
+                        ? SamayAuthTokens.verified
+                        : SamayAuthTokens.onPrimary,
+                    disabledBackgroundColor: SamayAuthTokens.primaryDisabled,
+                    elevation: 0,
+                    minimumSize: const Size(86, 48),
+                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                    shape: const StadiumBorder(),
+                    side: isVerified
+                        ? const BorderSide(
+                            color: SamayAuthTokens.verifiedBorder,
+                          )
+                        : BorderSide.none,
+                  ),
+                  onPressed: _verifying || _submitting
+                      ? null
+                      : () => _verifyCode(app),
+                  child: _verifying
+                      ? const SizedBox(
+                          width: 15,
+                          height: 15,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: SamayAuthTokens.onPrimary,
+                          ),
+                        )
+                      : Text(
+                          isVerified ? 'Verified' : 'Verify',
+                          style: SamayAuthTokens.labelMd(
+                            color: isVerified
+                                ? SamayAuthTokens.verified
+                                : SamayAuthTokens.onPrimary,
+                          ),
+                        ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (_verifiedRoom != null) ...[
+          const SizedBox(height: 14),
+          _VerifiedRoomCard(room: _verifiedRoom!),
+          const SizedBox(height: 20),
+          SamayAuthPrimaryButton(label: 'Continue', onPressed: _advanceToStep2),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildStep2() {
+    final room = _verifiedRoom;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (room != null) ...[
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: SamayAuthTokens.verifiedBg,
+              borderRadius: BorderRadius.circular(SamayAuthTokens.cardRadius),
+              border: Border.all(color: SamayAuthTokens.verifiedBorder),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  LucideIcons.circleCheck,
+                  size: 14,
+                  color: SamayAuthTokens.verified,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    [
+                      room.roomName,
+                      if (room.semesterBadge.trim().isNotEmpty)
+                        room.semesterBadge.trim(),
+                    ].join(' · '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: SamayAuthTokens.labelSm(
+                      color: SamayAuthTokens.verified,
+                    ),
+                  ),
+                ),
+                GestureDetector(
+                  onTap: () => setState(() {
+                    _errorText = null;
+                    _step = 1;
+                  }),
+                  child: Text(
+                    'Change',
+                    style: SamayAuthTokens.labelSm(
+                      color: SamayAuthTokens.inkSecondary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
+        SamayAuthTextField(
+          label: 'Full Name',
+          controller: _nameCtrl,
+          hintText: 'Your full name',
+          prefixIcon: LucideIcons.user,
+          textCapitalization: TextCapitalization.characters,
+          textInputAction: TextInputAction.next,
+          enabled: !_submitting,
+        ),
+        const SizedBox(height: 14),
+        SamayAuthTextField(
+          label: 'Roll Number',
+          controller: _rollCtrl,
+          hintText: 'Enter your roll number',
+          prefixIcon: LucideIcons.idCard,
+          mono: true,
+          textCapitalization: TextCapitalization.characters,
+          textInputAction: TextInputAction.next,
+          enabled: !_submitting,
+        ),
+        const SizedBox(height: 14),
+        SamayAuthTextField(
+          label: 'University Email',
+          controller: _emailCtrl,
+          hintText: 'you@university.edu',
+          prefixIcon: LucideIcons.mail,
+          keyboardType: TextInputType.emailAddress,
+          textInputAction: TextInputAction.next,
+          enabled: !_submitting,
+        ),
+        const SizedBox(height: 14),
+        SamayAuthTextField(
+          label: 'Password (min 6)',
+          controller: _passwordCtrl,
+          hintText: 'Create a password',
+          prefixIcon: LucideIcons.lock,
+          obscureText: _obscurePassword,
+          textInputAction: TextInputAction.done,
+          enabled: !_submitting,
+          onSubmitted: (_) => _advanceToStep3(),
+          suffix: IconButton(
+            tooltip: _obscurePassword ? 'Show password' : 'Hide password',
+            onPressed: () =>
+                setState(() => _obscurePassword = !_obscurePassword),
+            icon: Icon(
+              _obscurePassword ? LucideIcons.eye : LucideIcons.eyeOff,
+              size: 16,
+              color: SamayAuthTokens.inkSecondary,
+            ),
+          ),
+        ),
+        const SizedBox(height: 22),
+        SamayAuthPrimaryButton(
+          label: 'Next: Customize Avatar',
+          onPressed: _advanceToStep3,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStep3(AppController app) {
+    _ensureStarterAvatar();
+    return AvatarCustomizerScreen(
+      embedded: true,
+      darkChrome: true,
+      initialConfig: _avatarDraft ?? _starterAvatar,
+      displayName: _nameCtrl.text.trim().toUpperCase(),
+      confirmLabel: _submitting ? 'Creating Account...' : 'Create Account',
+      busy: _submitting,
+      onConfigChanged: (cfg) => _avatarDraft = cfg,
+      onConfirm: (cfg) {
+        _avatarDraft = cfg;
+        _submitRegister(app, chosenAvatar: cfg);
+      },
+      onSkip: () => _submitRegister(
+        app,
+        chosenAvatar: _starterAvatar ?? AvatarConfig.demoForSeed('samay'),
       ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide(color: tokens.surfaceBorder),
+    );
+  }
+}
+
+/// Stitch mint-tinted verified room-code preview card displaying every
+/// available field from `verify_room_code`.
+class _VerifiedRoomCard extends StatelessWidget {
+  const _VerifiedRoomCard({required this.room});
+
+  final ClassRoom room;
+
+  @override
+  Widget build(BuildContext context) {
+    final secSemParts = <String>[
+      if (room.section.trim().isNotEmpty)
+        'Section ${room.section.trim().toUpperCase()}',
+      if (room.semesterBadge.trim().isNotEmpty) room.semesterBadge.trim(),
+    ];
+
+    final metaItems = <({String label, String value, bool mono})>[
+      (label: 'Room', value: room.roomName, mono: false),
+      if (room.university.trim().isNotEmpty)
+        (label: 'University', value: room.university.trim(), mono: false),
+      if (room.department.trim().isNotEmpty)
+        (label: 'Department', value: room.department.trim(), mono: false),
+      if (secSemParts.isNotEmpty)
+        (
+          label: 'Section / Semester',
+          value: secSemParts.join(' · '),
+          mono: true,
+        ),
+      if (room.classTeacher.trim().isNotEmpty)
+        (label: 'Class Teacher', value: room.classTeacher.trim(), mono: false),
+    ];
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: SamayAuthTokens.verifiedBg,
+        borderRadius: BorderRadius.circular(SamayAuthTokens.cardRadius),
+        border: Border.all(color: SamayAuthTokens.verifiedBorder),
       ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide(color: tokens.inkPrimary, width: 1.2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                LucideIcons.circleCheck,
+                size: 16,
+                color: SamayAuthTokens.verified,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'Room verified',
+                style: SamayAuthTokens.labelSm(color: SamayAuthTokens.verified),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final cellWidth = ((constraints.maxWidth - 16) / 2).clamp(
+                100.0,
+                double.infinity,
+              );
+              return Wrap(
+                spacing: 16,
+                runSpacing: 8,
+                children: [
+                  for (final item in metaItems)
+                    SizedBox(
+                      width: metaItems.length == 1
+                          ? constraints.maxWidth
+                          : cellWidth,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            item.label,
+                            style: SamayAuthTokens.labelSm(
+                              color: SamayAuthTokens.inkSecondary,
+                            ),
+                          ),
+                          const SizedBox(height: 1),
+                          Text(
+                            item.value,
+                            style: item.mono
+                                ? SamayAuthTokens.monoSm(
+                                    color: SamayAuthTokens.inkPrimary,
+                                  )
+                                : SamayAuthTokens.labelMd(
+                                    color: SamayAuthTokens.inkPrimary,
+                                  ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        ],
       ),
     );
   }

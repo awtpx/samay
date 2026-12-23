@@ -31,6 +31,7 @@ class SamayHomeWidgetProvider : AppWidgetProvider() {
                     .putString(KEY_SNAPSHOT_JSON, snapshotJson)
                     .apply()
                 refreshAllWidgets(context)
+                SamayTimetableWidgetProvider.refreshAllWidgets(context)
             } catch (_: Exception) {}
         }
 
@@ -304,9 +305,11 @@ class SamayHomeWidgetProvider : AppWidgetProvider() {
         val act = intent.action ?: return
         if (act == ACTION_REFRESH_WIDGET ||
             act == AppWidgetManager.ACTION_APPWIDGET_UPDATE ||
+            act == Intent.ACTION_BOOT_COMPLETED ||
             act == Intent.ACTION_MY_PACKAGE_REPLACED ||
             act == Intent.ACTION_TIME_CHANGED ||
-            act == Intent.ACTION_TIMEZONE_CHANGED
+            act == Intent.ACTION_TIMEZONE_CHANGED ||
+            act == Intent.ACTION_DATE_CHANGED
         ) {
             refreshAllWidgets(context)
         }

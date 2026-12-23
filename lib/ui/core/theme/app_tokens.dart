@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-enum AppThemeMode { light }
+enum AppThemeMode { light, dark }
 
 class SemanticStatusToken {
   const SemanticStatusToken({
@@ -79,10 +79,10 @@ class AppThemeTokens {
   final SemanticStatusToken dueSoonStatus;
   final SemanticStatusToken urgentStatus;
 
-  bool get isDark => false;
+  bool get isDark => mode == AppThemeMode.dark;
 }
 
-/// Design tokens derived from `design.md` (Light-only) with `#0070F3` default
+/// Light theme tokens (preserved intact for users who select Light mode).
 /// primary accent: pure `#FFFFFF` canvas & cards, `#141414` primary ink,
 /// `#707070` secondary text, `#878787` / `#ADADAD` muted & hero subtext,
 /// `#4040400F` subtle fills, `#40404014` hairline borders, and `#FFFFFFE6`
@@ -128,6 +128,53 @@ const AppThemeTokens lightThemeTokens = AppThemeTokens(
     text: Color(0xFFE04300),
     bg: Color(0x14E04300),
     border: Color(0x33E04300),
+  ),
+);
+
+/// OLED dark theme tokens matching Samay's Stitch dark-mode auth design
+/// (`#000000` canvas, `#0A0B0F` / `#111319` obsidian glass hierarchy, white
+/// high-contrast primary actions, and mint/amber/coral semantic states).
+const AppThemeTokens darkThemeTokens = AppThemeTokens(
+  mode: AppThemeMode.dark,
+  canvas: Color(0xFF000000),
+  surface: Color(0xFF0A0B0F),
+  surfaceElevated: Color(0xFF111319),
+  surfaceBorder: Color(0x14FFFFFF),
+  chipFill: Color(0xFF111319),
+  chipBorder: Color(0x1AFFFFFF),
+  inputFill: Color(0xFF111319),
+  inkPrimary: Color(0xFFF5F5F7),
+  inkBody: Color(0xFFE4E4E7),
+  inkSecondary: Color(0xFFA1A1AA),
+  inkMuted: Color(0xFF71717A),
+  accent: Color(0xFFFFFFFF),
+  accentInk: Color(0xFF000000),
+  accentText: Color(0xFFFFFFFF),
+  accentSoft: Color(0x1AFFFFFF),
+  accentBorder: Color(0x33FFFFFF),
+  heroBg: Color(0xFF0D111A),
+  heroText: Color(0xFFFFFFFF),
+  heroSubtext: Color(0xFFA1A1AA),
+  heroBorder: Color(0x1FFFFFFF),
+  heroChipBg: Color(0x1FFFFFFF),
+  tabBarBg: Color(0xE00A0B0F),
+  tabBarBorder: Color(0x14FFFFFF),
+  overlayBackdrop: Color(0xB3000000),
+  divider: Color(0x14FFFFFF),
+  completedStatus: SemanticStatusToken(
+    text: Color(0xFF6EE7B7),
+    bg: Color(0x146EE7B7),
+    border: Color(0x386EE7B7),
+  ),
+  dueSoonStatus: SemanticStatusToken(
+    text: Color(0xFFFBBF24),
+    bg: Color(0x14FBBF24),
+    border: Color(0x38FBBF24),
+  ),
+  urgentStatus: SemanticStatusToken(
+    text: Color(0xFFF87171),
+    bg: Color(0x14F87171),
+    border: Color(0x40F87171),
   ),
 );
 
@@ -221,9 +268,13 @@ Color getContrastingTextColor(
       : lightInk;
 }
 
-Color _ensureReadableAccentText(Color accent, Color surface) {
+Color _ensureReadableAccentText(
+  Color accent,
+  Color surface, {
+  bool isDark = false,
+}) {
   if (contrastRatioColors(accent, surface) >= 4.5) return accent;
-  const target = Color(0xFF141414);
+  final target = isDark ? const Color(0xFFFFFFFF) : const Color(0xFF141414);
   for (var step = 1; step <= 10; step += 1) {
     final candidate = mixColors(accent, target, step * 0.09);
     if (contrastRatioColors(candidate, surface) >= 4.8) return candidate;
@@ -232,60 +283,100 @@ Color _ensureReadableAccentText(Color accent, Color surface) {
 }
 
 AppThemeTokens buildThemeTokens([
-  AppThemeMode mode = AppThemeMode.light,
+  AppThemeMode mode = AppThemeMode.dark,
   CustomThemePalette? custom,
 ]) {
-  const base = lightThemeTokens;
+  final isDark = mode == AppThemeMode.dark;
+  final base = isDark ? darkThemeTokens : lightThemeTokens;
   final customPrimaryHex = normalizeHexColor(custom?.primary);
   final customBgHex = normalizeHexColor(custom?.background);
   if (customPrimaryHex == null && customBgHex == null) return base;
 
-  final canvas = customBgHex != null
+  final requestedCanvas = customBgHex != null
       ? parseHexColor(customBgHex, base.canvas)
       : base.canvas;
 
-  // Keep card surfaces white/clean over custom light canvases while ensuring legibility.
-  final hasLightBg =
-      getContrastingTextColor(
-        canvas,
-        darkInk: const Color(0xFF141414),
-        lightInk: Colors.white,
-      ) ==
-      const Color(0xFF141414);
-  final safeCanvas = hasLightBg ? canvas : mixColors(canvas, Colors.white, 0.85);
+  final Color safeCanvas;
+  final Color surface;
+  final Color surfaceElevated;
+  final Color surfaceBorder;
+  final Color chipFill;
+  final Color chipBorder;
+  final Color inputFill;
 
-  final surface = customBgHex != null
-      ? mixColors(safeCanvas, Colors.white, 0.85)
-      : base.surface;
-  const surfaceElevated = Color(0x0F404040);
-  const surfaceBorder = Color(0x14404040);
-  const chipFill = Color(0x0F404040);
-  const chipBorder = Color(0x14404040);
-  const inputFill = Color(0x0F404040);
+  if (isDark) {
+    // Respect user-selected dark backgrounds directly without clamping to white.
+    final isTooBright =
+        getContrastingTextColor(
+          requestedCanvas,
+          darkInk: const Color(0xFF141414),
+          lightInk: Colors.white,
+        ) ==
+        const Color(0xFF141414);
+    safeCanvas = isTooBright
+        ? mixColors(requestedCanvas, const Color(0xFF000000), 0.85)
+        : requestedCanvas;
+    surface = customBgHex != null
+        ? mixColors(safeCanvas, Colors.white, 0.04)
+        : base.surface;
+    surfaceElevated = customBgHex != null
+        ? mixColors(safeCanvas, Colors.white, 0.08)
+        : base.surfaceElevated;
+    surfaceBorder = base.surfaceBorder;
+    chipFill = surfaceElevated;
+    chipBorder = base.chipBorder;
+    inputFill = surfaceElevated;
+  } else {
+    // Keep card surfaces white/clean over custom light canvases while ensuring legibility.
+    final hasLightBg =
+        getContrastingTextColor(
+          requestedCanvas,
+          darkInk: const Color(0xFF141414),
+          lightInk: Colors.white,
+        ) ==
+        const Color(0xFF141414);
+    safeCanvas = hasLightBg
+        ? requestedCanvas
+        : mixColors(requestedCanvas, Colors.white, 0.85);
+    surface = customBgHex != null
+        ? mixColors(safeCanvas, Colors.white, 0.85)
+        : base.surface;
+    surfaceElevated = base.surfaceElevated;
+    surfaceBorder = base.surfaceBorder;
+    chipFill = base.chipFill;
+    chipBorder = base.chipBorder;
+    inputFill = base.inputFill;
+  }
 
   final accent = customPrimaryHex != null
       ? parseHexColor(customPrimaryHex, base.accent)
       : base.accent;
   final accentInk = getContrastingTextColor(accent);
-  final accentText = _ensureReadableAccentText(accent, surface);
+  final accentText = _ensureReadableAccentText(accent, surface, isDark: isDark);
   final softSeed = contrastRatioColors(accent, safeCanvas) < 2.2
       ? accentText
       : accent;
   final accentSoft = customPrimaryHex != null
-      ? softSeed.withValues(alpha: 0.08)
+      ? softSeed.withValues(alpha: isDark ? 0.14 : 0.08)
       : base.accentSoft;
   final accentBorder = customPrimaryHex != null
-      ? softSeed.withValues(alpha: 0.20)
+      ? softSeed.withValues(alpha: isDark ? 0.30 : 0.20)
       : base.accentBorder;
 
   final heroBg = customPrimaryHex != null
-      ? mixColors(const Color(0xFF141414), accent, 0.34)
+      ? mixColors(
+          isDark ? const Color(0xFF0A0B0F) : const Color(0xFF141414),
+          accent,
+          isDark ? 0.18 : 0.34,
+        )
       : base.heroBg;
 
-  final tabBarBg = surface.withValues(alpha: 0.90);
+  final tabBarBg = isDark
+      ? surface.withValues(alpha: 0.88)
+      : surface.withValues(alpha: 0.90);
 
   return AppThemeTokens(
-    mode: AppThemeMode.light,
+    mode: mode,
     canvas: safeCanvas,
     surface: surface,
     surfaceElevated: surfaceElevated,

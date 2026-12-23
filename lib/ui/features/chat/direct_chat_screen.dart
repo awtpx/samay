@@ -868,11 +868,11 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                                                     color: msg.isDeleted
                                                         ? tokens.inkMuted
                                                         : (readByPeer
-                                                              ? Colors.white
+                                                              ? tokens.accentInk
                                                               : tokens.accentInk
                                                                     .withValues(
                                                                       alpha:
-                                                                          0.72,
+                                                                          0.65,
                                                                     )),
                                                   ),
                                               ],

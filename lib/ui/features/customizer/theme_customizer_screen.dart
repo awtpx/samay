@@ -17,13 +17,14 @@ class ThemeCustomizerScreen extends StatefulWidget {
 
 class _ThemeCustomizerScreenState extends State<ThemeCustomizerScreen> {
   String _target = 'primary'; // 'primary' | 'background'
+  late AppThemeMode _editingMode;
   late String _primaryHex;
   late String _bgHex;
   late ({double h, double s, double v}) _primaryHsv;
   late ({double h, double s, double v}) _bgHsv;
   final _hexCtrl = TextEditingController();
 
-  static const List<String> _primaryPresets = [
+  static const List<String> _lightPrimaryPresets = [
     '#0070F3',
     '#141414',
     '#3291FF',
@@ -34,6 +35,17 @@ class _ThemeCustomizerScreenState extends State<ThemeCustomizerScreen> {
     '#F5A623',
   ];
 
+  static const List<String> _darkPrimaryPresets = [
+    '#FFFFFF',
+    '#0070F3',
+    '#9B8CFF',
+    '#7AB8FF',
+    '#6EE7B7',
+    '#FBBF24',
+    '#F87171',
+    '#E11D48',
+  ];
+
   static const List<String> _lightBgPresets = [
     '#FFFFFF',
     '#FAFAFA',
@@ -42,10 +54,20 @@ class _ThemeCustomizerScreenState extends State<ThemeCustomizerScreen> {
     '#EFF6FF',
   ];
 
+  static const List<String> _darkBgPresets = [
+    '#000000',
+    '#0A0B0F',
+    '#0D111A',
+    '#111319',
+    '#090D16',
+  ];
+
   @override
   void initState() {
     super.initState();
-    _loadCurrentPalette(context.read<AppController>());
+    final app = context.read<AppController>();
+    _editingMode = app.themeMode;
+    _loadCurrentPalette(app, mode: _editingMode);
   }
 
   @override
@@ -54,13 +76,22 @@ class _ThemeCustomizerScreenState extends State<ThemeCustomizerScreen> {
     super.dispose();
   }
 
-  void _loadCurrentPalette(AppController app, {bool notify = false}) {
-    final custom = app.customThemes[AppThemeMode.light];
+  void _loadCurrentPalette(
+    AppController app, {
+    AppThemeMode? mode,
+    bool notify = false,
+  }) {
+    final targetMode = mode ?? _editingMode;
+    final base = targetMode == AppThemeMode.dark
+        ? darkThemeTokens
+        : lightThemeTokens;
+    final custom = app.customThemes[targetMode];
     final pHex =
-        normalizeHexColor(custom?.primary) ?? colorToHex(lightThemeTokens.accent);
+        normalizeHexColor(custom?.primary) ?? colorToHex(base.accent);
     final bHex =
-        normalizeHexColor(custom?.background) ?? colorToHex(lightThemeTokens.canvas);
+        normalizeHexColor(custom?.background) ?? colorToHex(base.canvas);
     void assign() {
+      _editingMode = targetMode;
       _primaryHex = pHex;
       _bgHex = bHex;
       _primaryHsv = hexToHsv(pHex);
@@ -114,11 +145,14 @@ class _ThemeCustomizerScreenState extends State<ThemeCustomizerScreen> {
     var nextS = current.s;
     var nextV = current.v;
 
-    // Ensure dragging Hue on monochrome defaults (#141414 / #FFFFFF)
+    // Ensure dragging Hue on monochrome defaults (#141414 / #FFFFFF / #000000)
     // immediately produces a visible chromatic shift instead of staying grey.
     if (_target == 'primary') {
       if (nextS < 0.15) nextS = 0.78;
       if (nextV < 0.22) nextV = 0.88;
+    } else if (_editingMode == AppThemeMode.dark) {
+      if (nextS < 0.12) nextS = 0.35;
+      if (nextV < 0.06 || nextV > 0.30) nextV = 0.12;
     } else {
       if (nextS < 0.08) nextS = 0.14;
       if (nextV < 0.82) nextV = 0.96;
@@ -142,7 +176,8 @@ class _ThemeCustomizerScreenState extends State<ThemeCustomizerScreen> {
   Widget build(BuildContext context) {
     final app = context.watch<AppController>();
     final tokens = app.tokens;
-    const editingMode = AppThemeMode.light;
+    final editingMode = _editingMode;
+    final editingDark = editingMode == AppThemeMode.dark;
 
     final previewTokens = buildThemeTokens(
       editingMode,
@@ -175,6 +210,76 @@ class _ThemeCustomizerScreenState extends State<ThemeCustomizerScreen> {
                   child: ListView(
                     padding: const EdgeInsets.all(18),
                     children: [
+                      // Dark / Light Mode Segmented Toggle
+                      Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: BoxDecoration(
+                          color: tokens.surfaceElevated,
+                          borderRadius: BorderRadius.circular(9999),
+                          border: Border.all(color: tokens.surfaceBorder),
+                        ),
+                        child: Row(
+                          children: [
+                            for (final mode in const [
+                              AppThemeMode.dark,
+                              AppThemeMode.light,
+                            ])
+                              Expanded(
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(9999),
+                                  onTap: () => _loadCurrentPalette(
+                                    app,
+                                    mode: mode,
+                                    notify: true,
+                                  ),
+                                  child: AnimatedContainer(
+                                    duration: const Duration(milliseconds: 180),
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 10,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: editingMode == mode
+                                          ? tokens.accent
+                                          : Colors.transparent,
+                                      borderRadius: BorderRadius.circular(9999),
+                                    ),
+                                    child: Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        Icon(
+                                          mode == AppThemeMode.dark
+                                              ? LucideIcons.moon
+                                              : LucideIcons.sun,
+                                          size: 14,
+                                          color: editingMode == mode
+                                              ? tokens.accentInk
+                                              : tokens.inkSecondary,
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          mode == AppThemeMode.dark
+                                              ? 'OLED Dark'
+                                              : 'Light',
+                                          style: app.fontStyle(
+                                            fontSize: 12.5,
+                                            fontWeight: editingMode == mode
+                                                ? FontWeight.w700
+                                                : FontWeight.w500,
+                                            color: editingMode == mode
+                                                ? tokens.accentInk
+                                                : tokens.inkSecondary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
                       // Live Interactive Preview
                       Container(
                         padding: const EdgeInsets.all(16),
@@ -419,8 +524,12 @@ class _ThemeCustomizerScreenState extends State<ThemeCustomizerScreen> {
                         spacing: 10,
                         runSpacing: 10,
                         children: (_target == 'primary'
-                                ? _primaryPresets
-                                : _lightBgPresets)
+                                ? (editingDark
+                                    ? _darkPrimaryPresets
+                                    : _lightPrimaryPresets)
+                                : (editingDark
+                                    ? _darkBgPresets
+                                    : _lightBgPresets))
                             .map((hex) {
                               final c = parseHexColor(hex);
                               final selected =
@@ -484,6 +593,7 @@ class _ThemeCustomizerScreenState extends State<ThemeCustomizerScreen> {
                                 shape: const StadiumBorder(),
                               ),
                               onPressed: () async {
+                                await app.setThemeMode(editingMode);
                                 await app.saveCustomTheme(
                                   editingMode,
                                   CustomThemePalette(

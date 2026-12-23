@@ -81,7 +81,7 @@
 | `offline_asset_service.dart` (+ `_io.dart` / `_stub.dart`) | Local file downloads & offline preview for class assets |
 | `apk_updater_service.dart` | MethodChannel/EventChannel OTA downloader + trusted URL enforcement |
 | `notification_service.dart` | Local scheduled deadline notifications + FCM token/message handling |
-| `home_widget_service.dart` | Bridges deadline & attendance summaries to native `SamayHomeWidgetProvider` |
+| `home_widget_service.dart` | Bridges deadline, attendance, & full room timetable snapshots to native `SamayHomeWidgetProvider` (`Samay Summary`) and `SamayTimetableWidgetProvider` (`Samay Timetable`) |
 | `device_reliability_service.dart` & `connectivity_service.dart` | Exact alarm / battery / network reliability helpers |
 
 ### Key Supabase Tables, Storage, RPC & Edge Functions

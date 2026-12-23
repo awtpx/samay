@@ -108,12 +108,13 @@ class AppController extends ChangeNotifier {
 
   late final VoidCallback _connectivityListener;
 
+  static const String _themeModeKey = 'academics-hub:theme-mode-v1';
   static const String _customThemesKey = 'samay_custom_themes_v1';
   static const String _timetableBatchKeyPrefix = 'samay_timetable_batch_v1_';
   static const String _timetableAlertKeyPrefix = 'samay_timetable_alerts_v1_';
 
-  // Theme (Light-only per design.md)
-  final AppThemeMode _themeMode = AppThemeMode.light;
+  // Theme (defaults to OLED dark matching Samay's Stitch auth palette; Light preserved)
+  AppThemeMode _themeMode = AppThemeMode.dark;
   AppThemeMode get themeMode => _themeMode;
 
   final Map<AppThemeMode, CustomThemePalette> _customThemes = {};
@@ -121,7 +122,7 @@ class AppController extends ChangeNotifier {
       Map.unmodifiable(_customThemes);
 
   AppThemeTokens get tokens =>
-      buildThemeTokens(AppThemeMode.light, _customThemes[AppThemeMode.light]);
+      buildThemeTokens(_themeMode, _customThemes[_themeMode]);
 
   TextStyle fontStyle({
     double fontSize = 14,
@@ -157,8 +158,7 @@ class AppController extends ChangeNotifier {
 
   UserRole _role = UserRole.student;
   UserRole get role => _role;
-  bool get canPublish =>
-      _role == UserRole.crFaculty || _role == UserRole.admin;
+  bool get canPublish => _role == UserRole.crFaculty || _role == UserRole.admin;
 
   @visibleForTesting
   void debugSetRoleForTest(UserRole nextRole) {
@@ -229,18 +229,18 @@ class AppController extends ChangeNotifier {
     return null;
   }
 
-  RoomTimetableMeta? get timetableMeta =>
-      _activeStudentRoomId != null ? _timetableMetaByRoom[_activeStudentRoomId] : null;
+  RoomTimetableMeta? get timetableMeta => _activeStudentRoomId != null
+      ? _timetableMetaByRoom[_activeStudentRoomId]
+      : null;
 
   RoomTimetableMeta get effectiveTimetableMeta {
     final rid = _activeStudentRoomId ?? '';
     return effectiveTimetableMetaForRoom(rid);
   }
 
-  List<TimetableSlot> get timetableSlots =>
-      _activeStudentRoomId != null
-          ? (_timetableSlotsByRoom[_activeStudentRoomId] ?? const [])
-          : const [];
+  List<TimetableSlot> get timetableSlots => _activeStudentRoomId != null
+      ? (_timetableSlotsByRoom[_activeStudentRoomId] ?? const [])
+      : const [];
 
   RoomTimetableMeta? timetableMetaForRoom(String roomId) =>
       _timetableMetaByRoom[roomId];
@@ -249,9 +249,9 @@ class AppController extends ChangeNotifier {
     final existing = _timetableMetaByRoom[roomId];
     if (existing != null) return existing;
     final room = _rooms.cast<ClassRoom?>().firstWhere(
-          (r) => r?.id == roomId,
-          orElse: () => null,
-        );
+      (r) => r?.id == roomId,
+      orElse: () => null,
+    );
     if (room != null) return RoomTimetableMeta.forRoom(room);
     return RoomTimetableMeta(roomId: roomId);
   }
@@ -277,10 +277,14 @@ class AppController extends ChangeNotifier {
     List<TimetableSlot> slots, {
     String preferredBatch = 'ALL',
   }) {
-    final rid = meta.roomId.isNotEmpty ? meta.roomId : (_activeStudentRoomId ?? '');
+    final rid = meta.roomId.isNotEmpty
+        ? meta.roomId
+        : (_activeStudentRoomId ?? '');
     if (rid.isEmpty) {
       _profile = _profile.copyWith(roomId: 'room-default');
-      _timetableMetaByRoom['room-default'] = meta.copyWith(roomId: 'room-default');
+      _timetableMetaByRoom['room-default'] = meta.copyWith(
+        roomId: 'room-default',
+      );
       _timetableSlotsByRoom['room-default'] = slots;
     } else {
       if (_profile.roomId == null || _profile.roomId!.isEmpty) {
@@ -462,12 +466,9 @@ class AppController extends ChangeNotifier {
     );
 
     final client = SupabaseClientService.client;
-    _authSub = client.auth.onAuthStateChange.listen(
-      (data) {
-        unawaited(_handleAuthChange(data.event, data.session));
-      },
-      onError: (_) {},
-    );
+    _authSub = client.auth.onAuthStateChange.listen((data) {
+      unawaited(_handleAuthChange(data.event, data.session));
+    }, onError: (_) {});
 
     final currentSession = client.auth.currentSession;
     if (currentSession != null) {
@@ -530,15 +531,36 @@ class AppController extends ChangeNotifier {
   Future<void> _loadThemePrefs() async {
     try {
       final sp = await SharedPreferences.getInstance();
+      final savedMode = sp.getString(_themeModeKey);
+      if (savedMode == AppThemeMode.light.name) {
+        _themeMode = AppThemeMode.light;
+      } else if (savedMode == AppThemeMode.dark.name) {
+        _themeMode = AppThemeMode.dark;
+      }
       final customRaw = sp.getString(_customThemesKey);
       if (customRaw != null && customRaw.isNotEmpty) {
         final decoded = jsonDecode(customRaw);
-        if (decoded is Map && decoded['light'] is Map) {
-          _customThemes[AppThemeMode.light] = CustomThemePalette.fromJson(
-            Map<String, dynamic>.from(decoded['light'] as Map),
-          );
+        if (decoded is Map) {
+          for (final mode in AppThemeMode.values) {
+            final entry = decoded[mode.name];
+            if (entry is Map) {
+              _customThemes[mode] = CustomThemePalette.fromJson(
+                Map<String, dynamic>.from(entry),
+              );
+            }
+          }
         }
       }
+    } catch (_) {}
+  }
+
+  Future<void> setThemeMode(AppThemeMode mode) async {
+    if (_themeMode == mode) return;
+    _themeMode = mode;
+    notifyListeners();
+    try {
+      final sp = await SharedPreferences.getInstance();
+      await sp.setString(_themeModeKey, mode.name);
     } catch (_) {}
   }
 
@@ -546,21 +568,32 @@ class AppController extends ChangeNotifier {
     AppThemeMode mode,
     CustomThemePalette palette,
   ) async {
-    _customThemes[AppThemeMode.light] = palette;
+    _customThemes[mode] = palette;
     notifyListeners();
     try {
       final sp = await SharedPreferences.getInstance();
-      final payload = {AppThemeMode.light.name: palette.toJson()};
+      final payload = {
+        for (final entry in _customThemes.entries)
+          entry.key.name: entry.value.toJson(),
+      };
       await sp.setString(_customThemesKey, jsonEncode(payload));
     } catch (_) {}
   }
 
   Future<void> resetCustomTheme(AppThemeMode mode) async {
-    _customThemes.remove(AppThemeMode.light);
+    _customThemes.remove(mode);
     notifyListeners();
     try {
       final sp = await SharedPreferences.getInstance();
-      await sp.remove(_customThemesKey);
+      if (_customThemes.isEmpty) {
+        await sp.remove(_customThemesKey);
+      } else {
+        final payload = {
+          for (final entry in _customThemes.entries)
+            entry.key.name: entry.value.toJson(),
+        };
+        await sp.setString(_customThemesKey, jsonEncode(payload));
+      }
     } catch (_) {}
   }
 
@@ -573,8 +606,9 @@ class AppController extends ChangeNotifier {
       }
       _classReminderEnabled =
           sp.getBool('$_timetableAlertKeyPrefix$userId') ?? false;
-      _cachedAttendanceSnapshot =
-          await attendanceCache.readAttendanceSnapshot(userId);
+      _cachedAttendanceSnapshot = await attendanceCache.readAttendanceSnapshot(
+        userId,
+      );
     } catch (_) {}
   }
 
@@ -610,8 +644,9 @@ class AppController extends ChangeNotifier {
   Future<void> refreshCachedAttendanceSnapshot() async {
     final uid = _session?.user.id ?? _profile.id;
     try {
-      _cachedAttendanceSnapshot =
-          await attendanceCache.readAttendanceSnapshot(uid);
+      _cachedAttendanceSnapshot = await attendanceCache.readAttendanceSnapshot(
+        uid,
+      );
       notifyListeners();
     } catch (_) {}
   }
@@ -671,7 +706,12 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<String?> signInWithEmail(String email, String password) async {
+  Future<String?> signInWithEmail(
+    String email,
+    String password, {
+    bool notify = true,
+    bool triggerRefresh = true,
+  }) async {
     if (!isSupabaseConfigured) {
       return 'Cloud authentication service is unavailable.';
     }
@@ -702,8 +742,8 @@ class AppController extends ChangeNotifier {
           savedAt: DateTime.now().millisecondsSinceEpoch,
         ),
       );
-      notifyListeners();
-      unawaited(refreshRemoteData());
+      if (notify) notifyListeners();
+      if (triggerRefresh) unawaited(refreshRemoteData());
       return null;
     } catch (err) {
       if (isNetworkError(err)) {
@@ -716,12 +756,43 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  Future<void> _applyInitialAvatarAfterSignup({
+    required String userId,
+    required String email,
+    required AvatarConfig initialAvatar,
+  }) async {
+    _profile = _profile.copyWith(id: userId, avatarConfig: initialAvatar);
+    _roomMembers = _roomMembers
+        .map(
+          (m) => m.id == userId ? m.copyWith(avatarConfig: initialAvatar) : m,
+        )
+        .toList();
+    try {
+      await _academic
+          .updateProfileField(userId, {'avatar_config': initialAvatar.toJson()})
+          .timeout(const Duration(seconds: 6));
+      final existing = await _cache.readPendingAvatar();
+      if (existing != null && existing.matches(userId: userId, email: email)) {
+        await _cache.clearPendingAvatar();
+      }
+    } catch (_) {
+      await _cache.writePendingAvatar(
+        config: initialAvatar,
+        userId: userId,
+        email: email,
+      );
+      showToast('Account created. Avatar will sync shortly.');
+    }
+    await _writeSnapshotToCache(userId);
+  }
+
   Future<({String? error, bool needsEmailConfirm})> signUpWithEmail({
     required String email,
     required String password,
     required String fullName,
     required String rollNumber,
     required String roomCode,
+    AvatarConfig? initialAvatar,
   }) async {
     try {
       await _academic.registerWithRoomCode(
@@ -731,8 +802,25 @@ class AppController extends ChangeNotifier {
         fullName: fullName,
         rollNumber: rollNumber,
       );
-      final signInErr = await signInWithEmail(email, password);
-      return (error: signInErr, needsEmailConfirm: false);
+      final signInErr = await signInWithEmail(
+        email,
+        password,
+        notify: initialAvatar == null,
+        triggerRefresh: initialAvatar == null,
+      );
+      if (signInErr != null) {
+        return (error: signInErr, needsEmailConfirm: false);
+      }
+      if (initialAvatar != null && _session != null) {
+        await _applyInitialAvatarAfterSignup(
+          userId: _session!.user.id,
+          email: email,
+          initialAvatar: initialAvatar,
+        );
+        notifyListeners();
+        unawaited(refreshRemoteData());
+      }
+      return (error: null, needsEmailConfirm: false);
     } catch (err) {
       if (isSchemaMissingError(err)) {
         try {
@@ -746,11 +834,25 @@ class AppController extends ChangeNotifier {
             },
           );
           if (res.session == null) {
+            if (initialAvatar != null) {
+              await _cache.writePendingAvatar(
+                config: initialAvatar,
+                email: email,
+              );
+            }
             return (error: null, needsEmailConfirm: true);
           }
           _session = res.session;
           _isAuthenticated = true;
+          if (initialAvatar != null) {
+            await _applyInitialAvatarAfterSignup(
+              userId: res.session!.user.id,
+              email: email,
+              initialAvatar: initialAvatar,
+            );
+          }
           notifyListeners();
+          unawaited(refreshRemoteData());
           return (error: null, needsEmailConfirm: false);
         } catch (fallbackErr) {
           return (
@@ -853,6 +955,17 @@ class AppController extends ChangeNotifier {
         );
       }
 
+      // Flush any avatar saved during signup/email-confirmation before rendering.
+      final pendingAvatarRes = await _cache.flushPendingAvatar(
+        userId: uid,
+        email: ses.user.email ?? _profile.email,
+        saveRemote: (cfg) =>
+            _academic.updateProfileField(uid, {'avatar_config': cfg.toJson()}),
+      );
+      if (pendingAvatarRes.avatar != null) {
+        _profile = _profile.copyWith(avatarConfig: pendingAvatarRes.avatar!);
+      }
+
       final cachedIds = await offlineAssets.getCachedAssetIds();
       final pending = await _cache.readPendingCompletions(uid);
       _pendingCompletionCount = pending.length;
@@ -868,7 +981,9 @@ class AppController extends ChangeNotifier {
           role: _role,
           cachedAssetIds: cachedIds,
         ),
-        _academic.fetchSubjects(_role == UserRole.admin ? null : _profile.roomId),
+        _academic.fetchSubjects(
+          _role == UserRole.admin ? null : _profile.roomId,
+        ),
         _academic.fetchRooms(),
         _academic.fetchRoomMembers(
           _role == UserRole.admin ? null : _profile.roomId,
@@ -880,8 +995,7 @@ class AppController extends ChangeNotifier {
         _academic.fetchAdminPopups(),
         _academic.fetchDmConversations(),
         _academic.fetchRoomTimetable(
-          _profile.roomId ??
-              (_rooms.isNotEmpty ? _rooms.first.id : null),
+          _profile.roomId ?? (_rooms.isNotEmpty ? _rooms.first.id : null),
         ),
       ]);
 
@@ -908,12 +1022,13 @@ class AppController extends ChangeNotifier {
       _dmConversations = dmRes.conversations;
       _dmSchemaReady = dmRes.schemaReady;
 
-      final ttRes = results[9]
-          as ({
-            RoomTimetableMeta? meta,
-            List<TimetableSlot> slots,
-            bool schemaReady,
-          });
+      final ttRes =
+          results[9]
+              as ({
+                RoomTimetableMeta? meta,
+                List<TimetableSlot> slots,
+                bool schemaReady,
+              });
       final primaryRid =
           _profile.roomId ?? (_rooms.isNotEmpty ? _rooms.first.id : null);
       if (primaryRid != null && primaryRid.isNotEmpty) {
@@ -1262,7 +1377,10 @@ class AppController extends ChangeNotifier {
         notifyListeners();
         return null;
       }
-      final saved = await _academic.upsertRoomTimetableMeta(meta, updatedBy: uid);
+      final saved = await _academic.upsertRoomTimetableMeta(
+        meta,
+        updatedBy: uid,
+      );
       _timetableMetaByRoom[rid] = saved;
       _timetableSchemaReady = true;
       if (_role == UserRole.admin) {
@@ -1277,8 +1395,9 @@ class AppController extends ChangeNotifier {
                 secretCode: existingRoom.secretCode,
                 classTeacher: nextTeacher,
               );
-              _rooms =
-                  _rooms.map((r) => r.id == rid ? updatedRoom : r).toList();
+              _rooms = _rooms
+                  .map((r) => r.id == rid ? updatedRoom : r)
+                  .toList();
             } catch (_) {}
           }
         }
@@ -1304,7 +1423,8 @@ class AppController extends ChangeNotifier {
     if (rid.isEmpty) return 'Room ID is missing.';
     try {
       final uid = _session?.user.id;
-      final existingSlots = _timetableSlotsByRoom[rid] ?? const <TimetableSlot>[];
+      final existingSlots =
+          _timetableSlotsByRoom[rid] ?? const <TimetableSlot>[];
       if (_session == null) {
         final nextId = slot.id.isEmpty
             ? 'local-${DateTime.now().millisecondsSinceEpoch}'
@@ -1448,7 +1568,8 @@ class AppController extends ChangeNotifier {
           schema: 'public',
           table: 'room_timetables',
           callback: (payload) {
-            final rid = payload.newRecord['room_id']?.toString() ??
+            final rid =
+                payload.newRecord['room_id']?.toString() ??
                 payload.oldRecord['room_id']?.toString();
             if (rid != null && rid.isNotEmpty) {
               if (_timetableMetaByRoom.containsKey(rid) ||
@@ -1463,7 +1584,8 @@ class AppController extends ChangeNotifier {
           schema: 'public',
           table: 'room_timetable_slots',
           callback: (payload) {
-            final rid = payload.newRecord['room_id']?.toString() ??
+            final rid =
+                payload.newRecord['room_id']?.toString() ??
                 payload.oldRecord['room_id']?.toString();
             if (rid != null && rid.isNotEmpty) {
               if (_timetableSlotsByRoom.containsKey(rid) ||
@@ -1620,7 +1742,12 @@ class AppController extends ChangeNotifier {
     _enqueuePopup(true, title, message);
   }
 
-  void _enqueuePopup(bool isSuccess, String title, String? message, [String? code]) {
+  void _enqueuePopup(
+    bool isSuccess,
+    String title,
+    String? message, [
+    String? code,
+  ]) {
     final cleanTitle = message != null && message.trim().isNotEmpty
         ? title.trim()
         : (isSuccess ? 'Updated' : 'Error');
@@ -1656,7 +1783,10 @@ class AppController extends ChangeNotifier {
     final nextVal = !_deadlines[idx].completed;
     _deadlines = [
       for (var i = 0; i < _deadlines.length; i += 1)
-        if (i == idx) _deadlines[i].copyWith(completed: nextVal) else _deadlines[i],
+        if (i == idx)
+          _deadlines[i].copyWith(completed: nextVal)
+        else
+          _deadlines[i],
     ];
     notifyListeners();
     unawaited(syncHomeWidgetSnapshot());
@@ -1671,7 +1801,8 @@ class AppController extends ChangeNotifier {
       await _rescheduleAlerts();
     } catch (_) {
       await _cache.upsertPendingCompletion(uid, id, nextVal);
-      _pendingCompletionCount = (await _cache.readPendingCompletions(uid)).length;
+      _pendingCompletionCount = (await _cache.readPendingCompletions(uid))
+          .length;
       notifyListeners();
     }
   }
@@ -1696,7 +1827,9 @@ class AppController extends ChangeNotifier {
           roomId: targetRoomId,
         ),
         createdBy: uid,
-        postedBy: _role == UserRole.admin ? UploaderRole.faculty : UploaderRole.cr,
+        postedBy: _role == UserRole.admin
+            ? UploaderRole.faculty
+            : UploaderRole.cr,
         courseCode: code,
       );
       await refreshRemoteData();
@@ -1764,8 +1897,9 @@ class AppController extends ChangeNotifier {
           roomId: targetRoomId,
         ),
         createdBy: uid,
-        uploaderRole:
-            _role == UserRole.admin ? UploaderRole.faculty : UploaderRole.cr,
+        uploaderRole: _role == UserRole.admin
+            ? UploaderRole.faculty
+            : UploaderRole.cr,
         uploaderName: _profile.fullName,
         courseCode: code,
         storagePath: storagePath,
@@ -1943,9 +2077,7 @@ class AppController extends ChangeNotifier {
       );
       // Pre-initialize clean section-aware timetable config with room's real Class Teacher
       try {
-        final initialMeta = RoomTimetableMeta.forRoom(
-          created,
-        ).copyWith(
+        final initialMeta = RoomTimetableMeta.forRoom(created).copyWith(
           classTeacher: classTeacher.trim().isNotEmpty
               ? classTeacher.trim()
               : created.classTeacher.trim(),
@@ -1967,12 +2099,11 @@ class AppController extends ChangeNotifier {
     String roomId,
     String nextCode, [
     String? nextName,
-  ]) =>
-      updateRoomDetails(
-        roomId: roomId,
-        secretCode: nextCode,
-        roomName: nextName,
-      );
+  ]) => updateRoomDetails(
+    roomId: roomId,
+    secretCode: nextCode,
+    roomName: nextName,
+  );
 
   Future<String?> updateRoomDetails({
     required String roomId,
@@ -1987,9 +2118,9 @@ class AppController extends ChangeNotifier {
     try {
       final uid = _session?.user.id;
       final previousRoom = _rooms.cast<ClassRoom?>().firstWhere(
-            (r) => r?.id == roomId,
-            orElse: () => null,
-          );
+        (r) => r?.id == roomId,
+        orElse: () => null,
+      );
       final updated = await _academic.updateRoomDetails(
         roomId: roomId,
         secretCode: secretCode,
@@ -2004,15 +2135,17 @@ class AppController extends ChangeNotifier {
 
       // Keep the room's timetable metadata synced with room details & class teacher
       try {
-        final remoteTt = _timetableMetaByRoom[roomId] ??
+        final remoteTt =
+            _timetableMetaByRoom[roomId] ??
             (await _academic.fetchRoomTimetable(roomId)).meta;
         final baseMeta = remoteTt ?? RoomTimetableMeta.forRoom(updated);
         final nextTeacher = classTeacher != null
             ? classTeacher.trim()
             : (updated.classTeacher.isNotEmpty
-                ? updated.classTeacher
-                : baseMeta.classTeacher);
-        final sectionChanged = section != null &&
+                  ? updated.classTeacher
+                  : baseMeta.classTeacher);
+        final sectionChanged =
+            section != null &&
             previousRoom != null &&
             previousRoom.section.trim().toUpperCase() !=
                 updated.section.trim().toUpperCase();
@@ -2377,7 +2510,7 @@ class AppController extends ChangeNotifier {
         signedIn: _isAuthenticated,
         deadlines: _isAuthenticated ? _deadlines : const [],
         attendanceSnapshot: attSnap,
-        timetableMeta: _isAuthenticated ? timetableMeta : null,
+        timetableMeta: _isAuthenticated ? effectiveTimetableMeta : null,
         timetableSlots: _isAuthenticated ? timetableSlots : const [],
         preferredBatch: _preferredBatch,
       );
@@ -2391,9 +2524,21 @@ class AppController extends ChangeNotifier {
 
   Future<void> pinHomeScreenWidget() async {
     await syncHomeWidgetSnapshot();
-    final res = await homeWidget.requestPinWidget();
+    final res = await homeWidget.requestPinWidget(widgetType: 'summary');
     if (res == 'pinned') {
       showToast('Confirm adding Samay Summary widget on your launcher');
+    } else if (res == 'unsupported') {
+      showToast('Long-press your home screen -> Widgets -> Samay to add');
+    } else {
+      showToast('Could not pin widget directly. Add via Launcher -> Widgets.');
+    }
+  }
+
+  Future<void> pinTimetableHomeScreenWidget() async {
+    await syncHomeWidgetSnapshot();
+    final res = await homeWidget.requestPinWidget(widgetType: 'timetable');
+    if (res == 'pinned') {
+      showToast('Confirm adding Samay Timetable widget on your launcher');
     } else if (res == 'unsupported') {
       showToast('Long-press your home screen -> Widgets -> Samay to add');
     } else {
@@ -2480,6 +2625,7 @@ class AppController extends ChangeNotifier {
         return;
       }
     }
+    unawaited(syncHomeWidgetSnapshot());
     unawaited(checkForUpdatesInBackground());
   }
 

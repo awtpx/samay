@@ -128,13 +128,25 @@ class MainActivity : FlutterActivity() {
             }
 
             "requestPinWidget" -> {
+                val widgetType = (call.argument<String>("widgetType") ?: "summary").lowercase()
+                val isTimetable = widgetType == "timetable"
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     try {
                         val manager = AppWidgetManager.getInstance(applicationContext)
                         if (manager != null && manager.isRequestPinAppWidgetSupported) {
-                            val provider = ComponentName(applicationContext, SamayHomeWidgetProvider::class.java)
-                            val callbackIntent = Intent(applicationContext, SamayHomeWidgetProvider::class.java).apply {
-                                action = SamayHomeWidgetProvider.ACTION_REFRESH_WIDGET
+                            val provider = if (isTimetable) {
+                                ComponentName(applicationContext, SamayTimetableWidgetProvider::class.java)
+                            } else {
+                                ComponentName(applicationContext, SamayHomeWidgetProvider::class.java)
+                            }
+                            val callbackIntent = if (isTimetable) {
+                                Intent(applicationContext, SamayTimetableWidgetProvider::class.java).apply {
+                                    action = SamayTimetableWidgetProvider.ACTION_REFRESH_WIDGET
+                                }
+                            } else {
+                                Intent(applicationContext, SamayHomeWidgetProvider::class.java).apply {
+                                    action = SamayHomeWidgetProvider.ACTION_REFRESH_WIDGET
+                                }
                             }
                             val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -143,7 +155,7 @@ class MainActivity : FlutterActivity() {
                             }
                             val successCallback = PendingIntent.getBroadcast(
                                 applicationContext,
-                                9001,
+                                if (isTimetable) 9002 else 9001,
                                 callbackIntent,
                                 flags
                             )

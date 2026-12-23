@@ -151,12 +151,12 @@ class _SamayAppState extends State<SamayApp> with WidgetsBindingObserver {
       }
 
       final targetRoute = await _app.consumePendingWidgetLaunchRoute();
-      if (!mounted || targetRoute == null) return;
-      if (targetRoute == '/attendance') {
+      if (!mounted || targetRoute == null || targetRoute.isEmpty) return;
+      if (targetRoute == '/') {
         _router.go('/');
-        _router.push('/attendance');
-      } else if (targetRoute == '/') {
+      } else {
         _router.go('/');
+        _router.push(targetRoute);
       }
     } finally {
       _checkingWidgetRoute = false;
@@ -169,7 +169,18 @@ class _SamayAppState extends State<SamayApp> with WidgetsBindingObserver {
     final tokens = app.tokens;
     final showSplash = !app.authReady || !_minSplashDone;
 
-    SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle.dark);
+    SystemChrome.setSystemUIOverlayStyle(
+      (tokens.isDark
+              ? SystemUiOverlayStyle.light
+              : SystemUiOverlayStyle.dark)
+          .copyWith(
+            statusBarColor: Colors.transparent,
+            systemNavigationBarColor: tokens.canvas,
+            systemNavigationBarIconBrightness: tokens.isDark
+                ? Brightness.light
+                : Brightness.dark,
+          ),
+    );
 
     return MaterialApp.router(
       title: 'Samay',
@@ -180,6 +191,7 @@ class _SamayAppState extends State<SamayApp> with WidgetsBindingObserver {
         tokens.surface,
         tokens.accent,
         tokens.inkPrimary,
+        isDark: tokens.isDark,
       ),
       builder: (context, child) {
         final content = Stack(
@@ -207,7 +219,9 @@ class _SamayAppState extends State<SamayApp> with WidgetsBindingObserver {
 
         final loc = _router.routeInformationProvider.value.uri.path;
         final isAdmin = loc == '/admin';
-        const outerBg = Color(0xFFF5F5F5);
+        final outerBg = tokens.isDark
+            ? const Color(0xFF050507)
+            : const Color(0xFFF5F5F5);
 
         return ColoredBox(
           color: outerBg,

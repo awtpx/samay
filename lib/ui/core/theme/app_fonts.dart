@@ -34,18 +34,32 @@ class AppFontStyles {
     Color canvas,
     Color surface,
     Color accent,
-    Color inkPrimary,
-  ) {
-    final base = ThemeData.light();
-    const borderCol = Color(0x14404040);
-    const fillCol = Color(0x0F404040);
+    Color inkPrimary, {
+    bool isDark = false,
+  }) {
+    final base = isDark ? ThemeData.dark() : ThemeData.light();
+    final borderCol =
+        isDark ? const Color(0x1AFFFFFF) : const Color(0x14404040);
+    final fillCol =
+        isDark ? const Color(0xFF111319) : const Color(0x0F404040);
+    final onAccent = getContrastingTextColor(accent);
 
     return base.copyWith(
       scaffoldBackgroundColor: canvas,
-      colorScheme: const ColorScheme.light().copyWith(
-        primary: accent,
-        surface: surface,
-        onSurface: inkPrimary,
+      colorScheme: (isDark ? const ColorScheme.dark() : const ColorScheme.light())
+          .copyWith(
+            primary: accent,
+            onPrimary: onAccent,
+            surface: surface,
+            onSurface: inkPrimary,
+          ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: surface,
+        surfaceTintColor: Colors.transparent,
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: surface,
+        surfaceTintColor: Colors.transparent,
       ),
       textTheme: base.textTheme.apply(
         fontFamily: dmSansFontFamily,
@@ -65,12 +79,12 @@ class AppFontStyles {
           minimumSize: const Size(0, 48),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
           shape: const StadiumBorder(),
-          side: const BorderSide(color: borderCol),
+          side: BorderSide(color: borderCol),
         ),
       ),
       chipTheme: base.chipTheme.copyWith(
         shape: const StadiumBorder(),
-        side: const BorderSide(color: borderCol),
+        side: BorderSide(color: borderCol),
         backgroundColor: fillCol,
         selectedColor: accent,
         labelStyle: TextStyle(
@@ -81,7 +95,7 @@ class AppFontStyles {
         ),
         secondaryLabelStyle: TextStyle(
           fontFamily: dmSansFontFamily,
-          color: getContrastingTextColor(accent),
+          color: onAccent,
           fontSize: 12.5,
           fontWeight: FontWeight.w600,
         ),
@@ -91,11 +105,11 @@ class AppFontStyles {
         fillColor: fillCol,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(color: borderCol),
+          borderSide: BorderSide(color: borderCol),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(color: borderCol),
+          borderSide: BorderSide(color: borderCol),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
@@ -105,13 +119,13 @@ class AppFontStyles {
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith(
           (states) => states.contains(WidgetState.selected)
-              ? Colors.white
-              : const Color(0xFF878787),
+              ? onAccent
+              : (isDark ? const Color(0xFFA1A1AA) : const Color(0xFF878787)),
         ),
         trackColor: WidgetStateProperty.resolveWith(
           (states) => states.contains(WidgetState.selected)
               ? accent
-              : const Color(0x1F404040),
+              : (isDark ? const Color(0x26FFFFFF) : const Color(0x1F404040)),
         ),
       ),
     );

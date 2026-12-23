@@ -34,6 +34,10 @@ class SamayLogo extends StatelessWidget {
       tileBg = tokens.accent;
       borderColor = tokens.accentBorder;
       glyphTint = tokens.accentInk;
+    } else if (tokens.isDark) {
+      tileBg = const Color(0xFF111319);
+      borderColor = const Color(0x26FFFFFF);
+      glyphTint = Colors.white;
     } else {
       tileBg = const Color(0xFF0A0A0A);
       borderColor = const Color(0x22404040);

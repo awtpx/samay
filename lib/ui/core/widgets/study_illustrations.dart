@@ -66,17 +66,25 @@ class CartoonStudyOwl extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.watch<AppController>().tokens;
-    final bodyColor = invertedOnHero ? const Color(0xFF1E293B) : tokens.accent;
+    final bodyColor = invertedOnHero
+        ? const Color(0xFF1E293B)
+        : (tokens.isDark ? const Color(0xFF3B82F6) : tokens.accent);
     final auraColor = invertedOnHero
         ? Colors.white.withValues(alpha: 0.22)
-        : tokens.accentSoft;
+        : (tokens.isDark
+            ? const Color(0x24FFFFFF)
+            : tokens.accentSoft);
 
     return AnimatedFloatView(
       child: SizedBox(
         width: size,
         height: size,
         child: CustomPaint(
-          painter: _OwlPainter(bodyColor: bodyColor, auraColor: auraColor),
+          painter: _OwlPainter(
+            bodyColor: bodyColor,
+            auraColor: auraColor,
+            isDark: tokens.isDark,
+          ),
         ),
       ),
     );
@@ -84,10 +92,15 @@ class CartoonStudyOwl extends StatelessWidget {
 }
 
 class _OwlPainter extends CustomPainter {
-  const _OwlPainter({required this.bodyColor, required this.auraColor});
+  const _OwlPainter({
+    required this.bodyColor,
+    required this.auraColor,
+    this.isDark = false,
+  });
 
   final Color bodyColor;
   final Color auraColor;
+  final bool isDark;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -152,6 +165,15 @@ class _OwlPainter extends CustomPainter {
       ..lineTo(24, 24)
       ..close();
     canvas.drawPath(cap, Paint()..color = const Color(0xFF0F172A));
+    if (isDark) {
+      canvas.drawPath(
+        cap,
+        Paint()
+          ..color = const Color(0x40FFFFFF)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2,
+      );
+    }
     canvas.drawRect(
       const Rect.fromLTWH(36, 26, 28, 7),
       Paint()..color = const Color(0xFF0B1224),
@@ -192,7 +214,9 @@ class _OwlPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _OwlPainter oldDelegate) =>
-      bodyColor != oldDelegate.bodyColor || auraColor != oldDelegate.auraColor;
+      bodyColor != oldDelegate.bodyColor ||
+      auraColor != oldDelegate.auraColor ||
+      isDark != oldDelegate.isDark;
 }
 
 class CartoonBooksBuddy extends StatelessWidget {
@@ -295,6 +319,7 @@ class CartoonUpdateBuddy extends StatelessWidget {
         child: CustomPaint(
           painter: _UpdateBuddyPainter(
             accent: tokens.accent,
+            accentInk: tokens.accentInk,
             aura: tokens.accentSoft,
           ),
         ),
@@ -304,9 +329,14 @@ class CartoonUpdateBuddy extends StatelessWidget {
 }
 
 class _UpdateBuddyPainter extends CustomPainter {
-  const _UpdateBuddyPainter({required this.accent, required this.aura});
+  const _UpdateBuddyPainter({
+    required this.accent,
+    required this.accentInk,
+    required this.aura,
+  });
 
   final Color accent;
+  final Color accentInk;
   final Color aura;
 
   @override
@@ -343,12 +373,14 @@ class _UpdateBuddyPainter extends CustomPainter {
       ..quadraticBezierTo(32, 34, 50, 14)
       ..close();
     canvas.drawPath(rocket, Paint()..color = accent);
-    canvas.drawCircle(const Offset(50, 42), 7, Paint()..color = Colors.white);
+    canvas.drawCircle(const Offset(50, 42), 7, Paint()..color = accentInk);
 
     canvas.restore();
   }
 
   @override
   bool shouldRepaint(covariant _UpdateBuddyPainter oldDelegate) =>
-      accent != oldDelegate.accent || aura != oldDelegate.aura;
+      accent != oldDelegate.accent ||
+      accentInk != oldDelegate.accentInk ||
+      aura != oldDelegate.aura;
 }
